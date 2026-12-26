@@ -230,7 +230,7 @@ export function makeNet(G, api) {
   const status = t => { $('rms').textContent = t; };
   const AB = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', gen = () => Array.from({ length: 4 }, () => AB[R() * AB.length | 0]).join('');
   const advert = () => { link?.lobby.set(room && N.host ? { rc: code, rn: N.name(), rp: N.peers.size + 1, rs: N.on ? 1 : 0, rv: 3, rm: N.on ? gmode : mode } : { rc: null, rn: null, rp: 0, rs: 0, rv: 0, rm: null }); };
-  async function connect() { if (link) return true; status('正在連線'); opening ||= N.open(); try { link = await opening; } catch { link = null; } opening = null; if (!link) { status('這裡連不上連線服務。請先登入 Claude，再從受邀的連結打開遊戲。'); return false; } status(''); return true; }
+  async function connect() { if (link) return true; status('正在連線'); opening ||= N.open(); try { link = await opening; } catch { link = null; } opening = null; if (!link) { status(window.claude?.use ? '這裡連不上連線服務。請先登入 Claude，再從受邀的連結打開遊戲。' : '這個版本不能連線。連線合作要在 Claude 的遊戲頁面玩。'); return false; } status(''); return true; }
   async function enter(c, make) {
     if (N.busy) return; N.busy = true; try { if (!await connect()) return; status(make ? '正在開房間' : '正在加入'); let r; try { r = await link.join(c.toLowerCase()); } catch (e) { status(e?.code === 'not_permitted' ? '這個帳號不能連線。請房主把遊戲分享給您。' : '連不上房間，請再試一次。'); return; }
       let L = []; const T = N.now(), look = () => r.peers().filter(p => !p.me && p.d.j > 0 && typeof p.d.u === 'string' && p.d.u !== me); while (!make && N.now() - T < 5000) { L = look(); if (L.length) break; await N.wait(120); } if (!make && !L.length) { r.leave(); status(`找不到房間 ${c}，請確認代碼。`); return; } if (!make) { await N.wait(500); L = look(); } if (L.length >= MAXP) { r.leave(); status('房間已經滿了，最多四個人。'); return; }
