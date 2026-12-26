@@ -1,0 +1,12 @@
+// 檢查沉港地圖：畫出俯視圖，並確認每個搜刮點、守衛、撤離點都走得到
+import fs from 'fs'; import path from 'path'; import { pathToFileURL } from 'url';
+const T = fs.mkdtempSync(path.join(process.env.TEMP, 'mt')); for (const f of ['layout.js', 'layout_port.js']) fs.copyFileSync('countertide/js/' + f, path.join(T, f)); fs.writeFileSync(path.join(T, 'package.json'), '{"type":"module"}');
+fs.writeFileSync(path.join(T, 'three.js'), 'const C=class{constructor(...a){this.a=a}normalize(){return this}};export const Vector2=C;export const Vector3=class extends C{constructor(x,y,z){super();this.x=x;this.y=y;this.z=z}},Vector4=C;');
+fs.writeFileSync(path.join(T, 'world.js'), fs.readFileSync('countertide/js/world.js', 'utf8').replace("from 'three'", "from './three.js'"));
+const W = await import(pathToFileURL(path.join(T, 'world.js'))), L = (await import(pathToFileURL(path.join(T, 'layout_port.js')))).default; W.setMap(L); L.door.forEach((_, i) => W.setDoor(i, false));
+const h = L.half, out = { set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, normalize() { const l = Math.hypot(this.x, this.z) || 1; this.x /= l; this.z /= l; } }, F = new W.Flow(false); F.update(0, 20);
+const M = h * 2, at = (x, z) => F.d[Math.floor(z + h) * M + Math.floor(x + h)], near = (x, z) => { let b = 1e9; for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) b = Math.min(b, at(x + a, z + c) ?? 1e9); return b; };
+let bad = 0; const ck = (n, x, z) => { if (near(x, z) >= 1e9) { bad++; console.log('走不到', n, x, z, 'h', W.ground(x, z)); } };
+L.loot.forEach((l, i) => { ck('loot' + i + l[3], l[0], l[1]); if (L.lootY[i] > 6) console.log('埋在牆裡', l); }); L.guard.forEach(g => { ck('guard ' + g[0], g[1], g[2]); if (W.ground(g[1], g[2]) > 5) console.log('守衛在牆裡', g); }); for (const k in L.exit) ck('exit ' + k, L.exit[k][0], L.exit[k][1]); for (const k in L.beacon) ck('beacon ' + k, L.beacon[k][0], L.beacon[k][1]); for (const k in L.story) ck('story ' + k, L.story[k][0], L.story[k][1]); L.start.forEach(s => { ck('start', s[0], s[1]); console.log('起點', s, '地面', W.ground(s[0], s[1])); });
+const LT = L.loot.map(l => Math.floor(l[1] + h) * M + Math.floor(l[0] + h)), GD = L.guard.map(l => Math.floor(l[2] + h) * M + Math.floor(l[1] + h)); for (let j = 0; j < M; j++) { let s = ''; for (let i = 0; i < M; i++) { const g = W.ground(i - h + .5, j - h + .5), n = j * M + i; s += LT.includes(n) ? '$' : GD.includes(n) ? '!' : g > 8 ? '#' : F.d[n] >= 1e9 ? 'x' : g > 4 ? '4' : g > 2.9 ? '3' : g > 1.4 ? '2' : g > .4 ? '1' : '.'; } console.log(s, j - h); }
+console.log('問題', bad);

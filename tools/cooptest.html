@@ -1,0 +1,20 @@
+<!DOCTYPE html><meta charset="utf-8"><title>coop</title><style>body{margin:0;background:#111;display:grid;grid-template-columns:1fr 1fr;height:100vh}iframe{border:0;width:100%;height:100%}</style>
+<script>
+// 測試用：同一頁開多個遊戲，共用虛擬時間與假的連線（延遲、抖動、合併、遺失）
+const Q=new URLSearchParams(location.search),NP=+Q.get('n')||2;
+const bus=window.__bus={t:0,lag:120,jit:110,loss:.03,cut:new Set(),bytes:0,rooms:{},timers:[],
+ wait(ms){return new Promise(r=>bus.timers.push([bus.t+ms,r]));},
+ join(name,me){const R=bus.rooms[name]??={};R[me]={d:{},view:{},ver:0,next:0,inq:[]};let left=false;
+  return{presence(p){if(left||!R[me])return;const s=JSON.stringify(p);if(s.length>4096){bus.over=(bus.over||0)+1;return;}bus.bytes+=s.length;const o=R[me].d={...R[me].d,...JSON.parse(s)};for(const k in o)if(o[k]===null)delete o[k];if(bus.cut.has(me))return;const c=JSON.stringify(o);
+   for(const k in R){const lost=Math.random()<bus.loss,at=(x=>k!==me&&bus.qz?Math.ceil(x/bus.qz)*bus.qz+(Math.floor(x/9000)!==Math.floor((x-900)/9000)?900:0):x)(Math.max((R[k].last??={})[me]||0,bus.t+(k===me?0:bus.lag*2+Math.random()**3*bus.jit*2)));if(lost&&k!==me)continue;R[k].last[me]=at;R[k].inq.push([at,me,c]);}},
+  peers(){const m=R[me];if(!m)return[];while(m.inq.length){let i=m.inq.findIndex(x=>x[0]<=bus.t);if(i<0)break;const[,k,c]=m.inq.splice(i,1)[0];if(R[k]&&!bus.cut.has(me))m.view[k]=c;}for(const k in m.view)if(!R[k]||(bus.cut.has(k)&&k!==me))delete m.view[k];if(!m.view[me])m.view[me]='{}';return Object.entries(m.view).map(([k,c])=>({sameTab:k===me,presence:JSON.parse(c)}));},
+  connected(){return !bus.cut.has(me);},async leave(){left=true;delete R[me];}};},
+ open(me){const w=r=>({set:p=>r.presence(p),peers:()=>r.peers().map(p=>({me:p.sameTab,d:p.presence})),ok:()=>r.connected(),leave:()=>r.leave()});return async()=>({lobby:w(bus.join('main',me)),join:async c=>w(bus.join(c,me))});}};
+window.F=[];window.LD=()=>new Promise(r=>{const s=document.createElement("script");s.src="/__coopbot.js?"+Math.random();s.onload=r;document.head.append(s);});
+window.boot=async(n=NP)=>{for(let i=F.length;i<n;i++){const f=document.createElement('iframe');f.src='/'+(Q.get("v")||"index.html")+'?p='+i;document.body.append(f);F.push(f);}for(const f of F){for(let k=0;k<400&&!(f.contentWindow.G?.co&&f.contentWindow.G.state==='menu');k++)await new Promise(r=>setTimeout(r,100));const G=f.contentWindow.G,i=F.indexOf(f);if(G.net_)continue;G.net_=1;G.test=1;G.cfg.gfx=0;G.co.now=()=>bus.t;G.co.wait=t=>bus.wait(t);G.co.open=bus.open('c'+i);G.renderer.setPixelRatio(.4);const rd=G.renderer.render.bind(G.renderer);G.renderer.render=(...a)=>{if(window.DRAW)rd(...a);};f.contentWindow.requestAnimationFrame=()=>0;G.co.name=()=>['小安','阿明','美玲','大雄'][i]||'P'+i;f.contentWindow.addEventListener('error',e=>(window.ERR??=[]).push(i+': '+e.message));}return F.map(f=>f.contentWindow.G.state).join();};
+window.g=i=>F[i].contentWindow.G;
+window.froz=new Set();
+window.tick=(dt=1/30)=>{bus.t+=dt*1000;for(let i=bus.timers.length-1;i>=0;i--)if(bus.timers[i][0]<=bus.t)bus.timers.splice(i,1)[0][1]();for(let i=0;i<F.length;i++){if(froz.has(i))continue;const G=g(i);try{window.BOT?.(G,i,dt);G.step(dt);}catch(e){(window.ERR??=[]).push(i+': '+e.stack.slice(0,300));}}};
+window.run=async(sec,each)=>{const n=sec*30;let last=performance.now();for(let i=0;i<n;i++){tick();await new Promise(r=>queueMicrotask(()=>Promise.resolve().then(r)));if(each&&each(i)===false)break;if(performance.now()-last>40){await new Promise(r=>setTimeout(r,0));last=performance.now();}}};
+window.lobby=async(n=NP)=>{g(0).co.make();for(let i=0;i<20;i++){tick();await new Promise(r=>setTimeout(r,0));}const c=g(0).co.code();for(let i=1;i<n;i++){g(i).co.enter(c);await run(1.2);}await run(2.5);return c+' '+Array.from({length:n},(_,i)=>g(i).co.peers.size).join();};
+</script>

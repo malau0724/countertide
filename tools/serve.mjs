@@ -1,0 +1,4 @@
+// 本機預覽：node tools/serve.mjs，再開 http://localhost:5178
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'countertide'), M = { webp: 'image/webp', html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', jpg: 'image/jpeg', mp3: 'audio/mpeg', glb: 'model/gltf-binary', md: 'text/plain; charset=utf-8' };
+http.createServer((q, r) => { let p = path.normalize(path.join(root, decodeURIComponent(q.url.split('?')[0]))); if (!p.startsWith(root)) { r.writeHead(403).end(); return; } if (p.endsWith(path.sep) || p === root) p = path.join(root, 'index.html'); fs.readFile(p, (e, d) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': M[p.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' }).end(d)); }).listen(5178, '127.0.0.1', () => console.log('http://localhost:5178'));

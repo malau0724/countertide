@@ -1,0 +1,14 @@
+// 測試用：每把新槍的特性。要先載入 __arm.js
+const G=window.G,P=G.p,S=G.sys,AR=G.arms,f=window.armFlat,dt=1/60,V=P.pos.constructor;
+const step=()=>{G.sim(dt);G.view(dt);G.cam.updateMatrixWorld();};
+const O=window.GN={};
+O.擊殺秒數=()=>{const o={};for(const a of G.ARMS.filter(a=>!a.tmp)){const d=a.cone?5:a.fall?7:14,r=(t,n=1)=>{const L=[];for(let i=0;i<n;i++){const x=armKill(a.id,t,d,25);L.push(x.left==='0'?x.t:'沒打倒');}return L[0];};o[a.name]=`螯工${r('pincer')} 閘衛${r('sluice')} 蟄伏${r('brute')}`;}return o;};
+const fresh=()=>{armKill('w_rivet','pincer',14,.02);G.en.clear();P.hp=P.max=100;};
+O.三連釘=()=>{fresh();AR.begin({own:['w_burst'],eq:['w_burst','w_breaker','w_arc']});G.equip(0);for(let i=0;i<40;i++)step();const a=G.info().ammo[0];const L=[];G.inp.held=false;G.inp.tap=.05;let p=a;for(let i=0;i<40;i++){step();const q=G.info().ammo[0];if(q!==p){L.push(+(i*dt).toFixed(2));p=q;}}G.inp.tap=0;return {點一下打出:a-p,時間:L.join()};};
+O.捕網槍=()=>{const r=armKill('w_net','pincer',12,3.2,5,.7,true);return r;};
+O.滿月砲=()=>{fresh();AR.begin({own:['w_jet'],eq:['w_rivet','w_breaker','w_jet']});G.equip(0);S.scrap=0;AR.moon();const s=[G.info().ammo[2],G.GUNS[2].name,G.info().gun,JSON.stringify(AR.save().eq)];let n=0;for(let i=0;i<60*60&&G.GUNS[2].tmp;i++){P.hp=100;P.pitch=.3;G.inp.fire=true;G.inp.held=false;const b=G.info().ammo[2];step();if(G.info().ammo[2]<b)n++;}G.inp.fire=false;return {開始:s.join('|'),打出:n,打完:G.GUNS[2].name};};
+O.母機掉落=()=>{fresh();G.en.clear();const e=G.en.spawn('dredger',10,10,0);for(let i=0;i<60*14&&e.rise<1;i++){P.hp=100;step();}for(let i=0;i<120&&e.hp===e.max;i++){G.en.damage(e,1,e.pos.clone());P.hp=100;step();}const at=e.pos.clone();G.en.damage(e,99999,e.pos.clone());for(let i=0;i<40;i++)step();const it=S.items.find(i=>i.k==='moon');if(!it)return '沒掉';const p=[+it.p.x.toFixed(1),+it.p.y.toFixed(1),+it.p.z.toFixed(1)];P.pos.set(it.p.x,G.W_.ground(it.p.x,it.p.z,0),it.p.z);for(let i=0;i<5;i++)step();return {位置:p.join(),撿到:G.GUNS[2].name,剩光柱:!!S.items.find(i=>i.k==='moon')};};
+O.邊跑邊打=()=>{const r={};for(const id of ['w_rivet','w_swarm']){fresh();AR.begin({own:[id],eq:[id,'w_breaker','w_arc']});G.equip(id==='w_swarm'?1:0);for(let i=0;i<30;i++)step();G.inp.aim=false;G.water=-3;G.K.KeyW=G.K.ShiftLeft=true;P.stam=P.max;G.inp.fire=true;let m=0;for(let i=0;i<40;i++){step();m=Math.max(m,Math.hypot(P.vel.x,P.vel.z));}G.K.KeyW=G.K.ShiftLeft=false;G.inp.fire=false;r[id]=+m.toFixed(1);}return r;};
+O.救生槍單人=()=>{fresh();const x=armKill('w_rescue','pincer',14,.5);return x;};
+O.換槍櫃=()=>{fresh();S.scrap=5000;S.prog.lv=10;AR.begin({});AR.shop();const T=[...document.querySelectorAll('#sht button')],R={};for(const b of T){b.click();R[b.textContent]=[...document.querySelectorAll('#shc .arm')].map(x=>x.querySelector('strong').textContent+'/'+x.querySelector('span').textContent).join(' ');}AR.close();S.prog.lv=55;return R;};
+window.gunAll=ks=>{const o={};for(const k of ks||Object.keys(O))try{o[k]=O[k]();}catch(e){o[k]='ERR '+e.stack.slice(0,400);}return o;};

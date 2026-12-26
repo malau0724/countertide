@@ -1,0 +1,8 @@
+const G=window.G,P=G.p,f=window.armFlat,dt=1/60;
+window.shot=(o)=>{const {k,t=1,mobs=[],gun,th,pitch=-.08,ads=0,fire=0,mode}=o;G.state='play';G.skip();G.en.clear();G.sys.prep=1e6;G.sys.prog.lv=55;P.max=100;P.hp=o.hp||100;P.ar=o.ar||0;P.over=P.hot=0;G.inp.fire=G.inp.aim=false;G.arms.off();G.gear.off();G.skill.off();const home=()=>{P.pos.set(f.x,f.y,f.z);P.vel.set(0,0,0);P.yaw=f.a+(o.dy||0);P.pitch=pitch;};home();
+if(gun){const a=G.ARMS.find(a=>a.id===gun);if(a.tmp)G.arms.moon();else G.arms.begin({own:G.ARMS.map(a=>a.id),eq:[0,1,2].map(s=>s===a.slot?gun:G.ARMS[s].id)});G.equip(a.slot);}
+const L=mobs.map(([ty,d,s,y=0])=>{const e=G.en.spawn(ty,f.x+f.dx*d-f.dz*s,f.z+f.dz*d+f.dx*s,f.y+y);e.home=e.pos.clone();e.cd=99;return e;});for(let i=0;i<50;i++){home();G.sim(dt);G.view(dt);L.forEach(e=>{e.pos.copy(e.home);e.cd=99;});}
+if(k){G.sys.prog.sk=k;G.skill.ch=999;G.skill.use();}if(th){G.sys.prog.th=th;G.cam.updateMatrixWorld();P.pitch=o.tp??-.2;G.view(dt);G.cam.updateMatrixWorld();G.throwMine();}
+for(let s=0;s<t;s+=dt){home();G.inp.aim=!!ads;G.inp.fire=!!fire;G.inp.held=false;P.hp=o.hp||100;G.cam.updateMatrixWorld();G.sim(dt);G.view(dt);L.forEach(e=>{if(!o.free&&e.alive){e.pos.x=e.home.x;e.pos.z=e.home.z;e.hp=e.max;}});}
+G.inp.fire=false;window.dispatchEvent(new Event('resize'));document.getElementById('hud').hidden=false;for(const s of ['menu','pause','pick','end'])document.getElementById(s).hidden=true;G.step(1/240);return P.hp;};
+{const v0=G.view;let inS=0;const VW=d=>{v0(d);G.fx.update(d);G.skill.fx(d);G.night.fx(d);};const s0=window.shot;window.shot=o=>{G.fx.clear();G.view=VW;const r=s0(o);G.view=v0;for(let i=0;i<12;i++)G.step(1/200*(o.slow||.3));return r;};}
