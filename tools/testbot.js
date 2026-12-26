@@ -2,21 +2,27 @@
 window.hands = (b, bd, dt) => { const S = G.skill, P = G.p; if (window.NOSK || !S || G.state !== 'play') return; const act = G.en.list.filter(e => e.alive && !e.calm && !e.asleep && e.type !== 'dredger'), near = act.filter(e => e.pos.distanceTo(P.pos) < 7.5).length; window.HU ||= { 刀: 0, 技能: 0 };
   if (Math.random() > dt * 4) return; if (act.some(e => e.grab > 0) || (b && bd < 4 && (S.empty() || (P.hp < P.max * .5 && b.type === 'pincer') || (b.type === 'sluice' && !b.noSh)))) { if (S.knife()) HU.刀++; }
   if (!S.ready()) return; const k = S.id(); if (k === 'tide' ? near >= 3 || (near && P.hp < P.max * .4) : k === 'sonar' ? act.length >= 3 : false) { if (S.use()) HU.技能++; } };
+// 測試用：像人一樣走路。泡在帶電海水裡會沿著路走回乾的地方；站在乾的地方不會自己走下去
+window.legs = () => { const P = G.p, K = G.K, W = G.W_, w = G.water; if (w < -1 || G.mp.id === 'deck') return; const ks = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+  if (P.deep) { const F = legs.F ||= new G.flowC.constructor(false), D = legs.D ||= P.pos.clone(), s = G.mp.start; if (legs.m !== G.mp.id || (legs.n = (legs.n || 0) + 1) % 60 === 0) { legs.m = G.mp.id; F.update(s[0], s[2]); } for (const k of ks) K[k] = false; if (F.dir(P.pos.x, P.pos.z, D)) { P.yaw = Math.atan2(-D.x, -D.z); K.KeyW = true; } return; }
+  const f = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0), r = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0); if (!f && !r) return; const x = -Math.sin(P.yaw) * f + Math.cos(P.yaw) * r, z = -Math.cos(P.yaw) * f - Math.sin(P.yaw) * r, l = Math.hypot(x, z);
+  for (const d of [.6, 1.3]) if (W.ground(P.pos.x + x / l * d, P.pos.z + z / l * d) + .35 < w) { for (const k of ks) K[k] = false; P.vel.x *= .5; P.vel.z *= .5; return; } };
 // 測試用：強化循環機器人
-window.bot2 = (secs, o = {}) => { const P = G.p, S = G.sys, dt = 1 / 30, log = [], K = G.K; let t = 0, nan = 0, last = 0, spent = [];
+window.bot2 = (secs, o = {}) => { const P = G.p, S = G.sys, dt = 1 / 30, log = [], K = G.K; let t = 0, nan = 0, last = 0, spent = [], stall = 0, wMax = -9, wetT = 0;
   const buy = () => { const want = o.buy || ['forge', 'salt', 'rush', 'mod', 'ginger', 'float', 'forge', 'forge']; for (const id of want) { const s = G.stations.find(x => x.id === id), i = S.info(s); if (i.c > 0 && i.c <= S.scrap && !(id === 'mod' && S.gm[G.gun0()])) { G.equip(0); S.use(s); spent.push(id); } } if (o.gate && S.gate <= 0 && G.en.list.length > 4 && P.pos.y > 1.5) { S.use(G.stations.find(x => x.id === 'gate')); } };
   G.gun0 = () => 0;
   for (; t < secs; t += dt) {
     if (G.state === 'pick') { log.push(`w${G.wave} hp${Math.round(P.hp)}/${P.max} $${S.scrap} t${Math.round(t - last)}`); last = t; if (o.evac && G.wave >= o.evac) { G.callEvac(); } else { const c = document.querySelectorAll('.card'); c[Math.random() * c.length | 0].click(); } }
     if (G.state === 'end') { log.push('END ' + document.getElementById('e1').textContent + ' w' + G.wave); break; }
-    if (S.prep > 0) { if (o.noShop !== true) buy(); if (S.prep < 14) G.skipPrep(); }
-    if (S.evac?.land && !S.evac.got) { P.pos.set(22, 0, 25); P.vel.set(0, 0, 0); }
+    if (o.post && (S.prep > 0 || t < .1)) { P.pos.set(...o.post); P.vel.set(0, 0, 0); } if (S.prep > 0) { if (o.noShop !== true) buy(); if (S.prep < 14) G.skipPrep(); }
+    if (S.evac?.land && !S.evac.got) { P.pos.copy(S.PAD); P.vel.set(0, 0, 0); }
+    if (G.state === 'play' && !S.prep && t - last > 200 && !stall) { stall = 1; log.push('慢 ' + G.wave + ' 剩 ' + G.en.list.slice(0, 5).map(e => e.type + ' ' + e.pos.toArray().map(v => v.toFixed(1)) + ' 血' + Math.round(e.hp)).join('｜') + ' 人 ' + P.pos.toArray().map(v => v.toFixed(1)) + ' 佇列' + G.q_().length); } if (t - last < 100) stall = 0; wMax = Math.max(wMax, G.water); if (P.deep) wetT += dt; if (S.items.some(i => i.k === 'moon') && window.MW_ !== G.wave) { window.MW_ = G.wave; log.push('滿月砲 w' + G.wave); }
     let b = null, bd = 1e9; for (const e of G.en.list) { const d = e.pos.distanceTo(P.pos) + (e.type === 'dredger' ? 15 : 0); if (d < bd) { bd = d; b = e; } if (!isFinite(e.pos.x + e.pos.y + e.pos.z + e.hp)) nan++; }
     if (b) { const c = G.en.world(b, b.T.hit[b.type === 'dredger' ? 5 : b.type === 'sluice' ? 1 : 0], P.pos.clone()), dx = c.x - P.pos.x, dy = c.y - P.pos.y - P.eye, dz = c.z - P.pos.z, e = o.err ?? .05; P.yaw = Math.atan2(-dx, -dz) + (Math.random() - .5) * e; P.pitch = Math.atan2(dy, Math.hypot(dx, dz)) + (Math.random() - .5) * e; G.equip(o.gun ?? (bd < 6 && !S.gl[0] ? 1 : 0)); }
-    G.inp.fire = !!b; K.KeyA = Math.sin(t * .7) > .3; K.KeyD = Math.sin(t * .7) < -.3; K.KeyS = !!b && bd < 5; G.cam.updateMatrixWorld(); hands(b, bd, dt); if (Math.random() < .03) G.jump(); if (Math.random() < .02) G.slide(); if (Math.random() < .01) G.throwMine(); if (o.gate) buy();
-    if (P.deep && o.dry) { P.pos.set(0, 4, 5); P.vel.set(0, 0, 0); } if (o.god) P.hp = P.max; G.inp.held = false; G.sim(dt); G.view(dt); G.cam.updateMatrixWorld(); if (!isFinite(P.pos.x + P.pos.y + P.pos.z + P.hp + S.scrap)) nan++;
+    G.inp.fire = !!b; K.KeyA = Math.sin(t * .7) > .3; K.KeyD = Math.sin(t * .7) < -.3; K.KeyS = !!b && bd < 5; legs(); G.cam.updateMatrixWorld(); hands(b, bd, dt); if (Math.random() < .03) G.jump(); if (Math.random() < .02) G.slide(); if (Math.random() < .01) G.throwMine(); if (o.gate) buy();
+    if (P.deep && o.dry) { const s = o.dry === true ? G.mp.start : o.dry; P.pos.set(s[0], s[1], s[2]); P.vel.set(0, 0, 0); } if (o.god) P.hp = P.max; G.inp.held = false; G.sim(dt); G.view(dt); G.cam.updateMatrixWorld(); if (!isFinite(P.pos.x + P.pos.y + P.pos.z + P.hp + S.scrap)) nan++;
   }
-  G.inp.fire = false; for (const k in K) K[k] = false; return { t: Math.round(t), log, nan, spent: spent.join(' '), score: G.score, scrap: S.scrap, lv: S.prog.lv, items: S.items.length };
+  G.inp.fire = false; for (const k in K) K[k] = false; return { t: Math.round(t), log, nan, spent: spent.join(' '), score: G.score, scrap: S.scrap, lv: S.prog.lv, items: S.items.length, water: +wMax.toFixed(2), wetT: Math.round(wetT), map: G.mp.id };
 };
 
 // 測試用：守燈機器人（目標之間用瞬移代替走路，再等一段步行時間）

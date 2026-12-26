@@ -15,7 +15,7 @@ const fill = (x0, z0, x1, z1, h, inside, A = H, op = Math.max) => {
     const x = (i + .5) / Q - HALF, z = (j + .5) / Q - HALF; if (x < x0 || x > x1 || z < z0 || z > z1 || (inside && !inside(x, z))) continue; const k = j * N + i; A[k] = op(A[k], h); }
 };
 const disc = (x, z, r, h) => fill(x - r, z - r, x + r, z + r, h, (a, b) => (a - x) ** 2 + (b - z) ** 2 <= r * r);
-export const COVH = { shelf: 2.1 }, BOX = { crate: [.45, .72], chest: [.5, .7], locker: [.42, 1.95], safe: [.5, 1.25] };
+export const COVH = { shelf: 2.1, car: 1.5, bunk: 1.8, winch: 1.2, xfmr: 2.4, coil: 1.1, bus: 2.8 }, BOX = { crate: [.45, .72], chest: [.5, .7], locker: [.42, 1.95], safe: [.5, 1.25] };
 // 切換地圖：重建高度格與導航格
 export function setMap(L) {
   if (cur === L) return; cur = L; HALF = L.half; ENV.half.value = HALF; N = HALF * 2 * Q; M = HALF * 2; H = new Float32Array(N * N); RI = new Int8Array(N * N).fill(-1); RF = new Float32Array(N * N).fill(99); RAMP = L.ramp;
@@ -202,7 +202,7 @@ export function makeWater(tex) {
 export const BAKE = { value: new THREE.Vector2(6, 6) }; // 烘好的室內燈、窗光的亮度
 // ── 材質 ──
 // Kit：顏色在頂點色，uv1＝(金屬度, 粗糙度)，金屬度 2 代表發光
-export function kitMat(tex, { glow = 2.6, grime = 0, rim = 0, worn = 0, lit = 0 } = {}) {
+export function kitMat(tex, { glow = 2.6, grime = 0, rim = 0, worn = 0, lit = 0, lc = 'vec3(1.,.70,.40)' } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: tex.paint_d, normalMap: tex.paint_n, roughnessMap: tex.paint_r, roughness: 1, metalness: 1, normalScale: new THREE.Vector2(.55, .55) });
   m.onBeforeCompile = s => { s.uniforms.uWet = ENV.wet; s.uniforms.uNite = ENV.nite; if (lit) s.uniforms.uBake = BAKE;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 uv1;varying vec2 vKit;varying vec3 vWp;')
@@ -212,36 +212,38 @@ export function kitMat(tex, { glow = 2.6, grime = 0, rim = 0, worn = 0, lit = 0 
         ${grime ? `float gr=fb(vWp.xz*.7+vWp.y*vec2(1.9,.35))*fb(vWp.zy*vec2(1.6,.5)+4.);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.42,.31,.24),smoothstep(.27,.46,gr)*${grime.toFixed(2)});` : ''}${worn ? 'diffuseColor.a*=smoothstep(.30,.46,fb(vWp.xz*1.7)+.12*pt.g);' : ''}`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(vKit.y*mix(1.,texture2D(roughnessMap,vRoughnessMapUv).g*${(1 / tex.paint_r.userData.avgG).toFixed(3)},.8)*(1.-uWet*.42),.06,1.);`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vKit.x>1.5?0.:vKit.x;')
-      .replace('#include <emissivemap_fragment>', `if(vKit.x>1.5){totalEmissiveRadiance+=vColor.rgb*${glow.toFixed(2)};diffuseColor.rgb*=.05;}${lit ? 'else totalEmissiveRadiance+=diffuseColor.rgb*vColor.a*vColor.a*vec3(1.,.70,.40)*uBake.x*' + (+lit).toFixed(2) + ';' : ''}${rim ? `else{float fr=pow(1.-max(dot(normalize(vViewPosition),normal),0.),3.);totalEmissiveRadiance+=mix(vec3(.9,.62,.42),vec3(.10,.15,.20),uNite)*fr*${rim.toFixed(2)};}` : ''}`);
+      .replace('#include <emissivemap_fragment>', `if(vKit.x>1.5){totalEmissiveRadiance+=vColor.rgb*${glow.toFixed(2)};diffuseColor.rgb*=.05;}${lit ? 'else totalEmissiveRadiance+=diffuseColor.rgb*vColor.a*vColor.a*' + lc + '*uBake.x*' + (+lit).toFixed(2) + ';' : ''}${rim ? `else{float fr=pow(1.-max(dot(normalize(vViewPosition),normal),0.),3.);totalEmissiveRadiance+=mix(vec3(.9,.62,.42),vec3(.10,.15,.20),uNite)*fr*${rim.toFixed(2)};}` : ''}`);
   };
-  m.customProgramCacheKey = () => `kit${glow}|${grime}|${rim}|${worn}|${lit}`; return m;
+  m.customProgramCacheKey = () => `kit${glow}|${grime}|${rim}|${worn}|${lit}|${lc}`; return m;
 }
-const LIKE = { wallg: 'wall', wallr: 'wall', corr2: 'corr' }; // 只換顏色的同款材質
-const SRC = { hull: 'plate', hullin: 'plate' }, REP = { hull: 1 / 2.4, hullin: 1 / 2, mud: 1 / 4.5, floor: 1 / 3.2, wall: 1 / 3, plate: 1 / 1.6, top: 1 / 2.2, corr: 1 / 2, plank: 1 / 2 }, TINT = { plank: '#b9a68c', wallg: '#8fa89a', wallr: '#b5705c', corr2: '#9a5a44',  floor: '#c9c6bd', wall: '#cfc8b8', plate: '#c9c4b8', top: '#b9bcb6', corr: '#4d8f92', hull: '#a9563f', hullin: '#8d9a94', mud: '#b9ae9c' };
+const LC = { ferry: 'vec3(1.,.86,.66)', wind: 'vec3(.86,.94,1.)', tunnel: 'vec3(1.,.78,.50)' }; // 每張地圖的燈色，沒寫就是暖黃
+const LIKE = { wallg: 'wall', wallr: 'wall', corr2: 'corr', shipw: 'hullin', shipin: 'hullin', carpet: 'wall', tile: 'floor', liner: 'floor' }; // 只換顏色的同款材質
+const SRC = { hull: 'plate', hullin: 'plate' }, REP = { hull: 1 / 2.4, hullin: 1 / 2, mud: 1 / 4.5, floor: 1 / 3.2, wall: 1 / 3, plate: 1 / 1.6, top: 1 / 2.2, corr: 1 / 2, plank: 1 / 2 }, TINT = { plank: '#b9a68c', wallg: '#8fa89a', wallr: '#b5705c', corr2: '#9a5a44', shipw: '#f0ebdc', shipin: '#d8d4c4', carpet: '#7a3a34', tile: '#fffdf4', liner: '#d6d8d0', floor: '#c9c6bd', wall: '#cfc8b8', plate: '#c9c4b8', top: '#b9bcb6', corr: '#4d8f92', hull: '#a9563f', hullin: '#8d9a94', mud: '#b9ae9c' };
 // 大面積：光照貼圖＋世界座標雜訊（打散重複感、潮位水漬、甲板積水）
 function bigMat(kind, tex, port) {
-  const vill = port === 'vill', k0 = kind; kind = LIKE[kind] || kind; const mud = kind === 'mud', t = n => tex[`${SRC[kind] || kind}_${n}`], own = {}, tt = n => own[n] ||= SRC[kind] ? Object.assign(t(n).clone(), { needsUpdate: true }) : t(n), TY = vill ? '(-1.9)' : port ? '2.55' : '1.12', m = new THREE.MeshStandardMaterial({ map: tt('d'), normalMap: tt('n'), roughnessMap: tt('r'), metalnessMap: tt('r'), roughness: 1, metalness: kind === 'corr' ? .25 : SRC[kind] ? .55 : 1, aoMap: vill ? tex.vill : port ? tex.port : tex.ao, aoMapIntensity: 1, color: TINT[k0], normalScale: new THREE.Vector2(1, 1).multiplyScalar(SRC[kind] ? .3 : 1), ...(mud ? { envMapIntensity: .34 } : null), ...(port && kind === 'top' ? { side: THREE.DoubleSide } : null) });
+  const vill = typeof port === 'string', k0 = kind; kind = LIKE[kind] || kind; const mud = kind === 'mud', t = n => tex[`${SRC[kind] || kind}_${n}`], own = {}, tt = n => own[n] ||= SRC[kind] ? Object.assign(t(n).clone(), { needsUpdate: true }) : t(n), TY = vill ? '(-1.9)' : port ? '2.55' : '1.12', m = new THREE.MeshStandardMaterial({ map: tt('d'), normalMap: tt('n'), roughnessMap: tt('r'), metalnessMap: tt('r'), roughness: 1, metalness: kind === 'corr' ? .25 : SRC[kind] ? .55 : 1, aoMap: vill ? tex[port] : port ? tex.port : tex.ao, aoMapIntensity: 1, color: TINT[k0], normalScale: new THREE.Vector2(1, 1).multiplyScalar(SRC[kind] ? .3 : 1), ...(mud ? { envMapIntensity: .34 } : null), ...(port && kind === 'top' ? { side: THREE.DoubleSide } : null) });
   for (const n of ['d', 'n', 'r']) tt(n).repeat.setScalar(REP[kind]); const deck = kind === 'floor' && (!port || vill);
   m.onBeforeCompile = s => { s.uniforms.uWet = ENV.wet; s.uniforms.uWt = ENV.wt; if (port) s.uniforms.uBake = BAKE;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;varying vec3 vWn;').replace('#include <project_vertex>', '#include <project_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;vWn=normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uWet,uWt;${port ? 'uniform vec2 uBake;' : ''}varying vec3 vWp;varying vec3 vWn;${NOISE}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         ${kind === 'corr' ? `diffuseColor.rgb*=${(1 / tex.corr_d.userData.avg * .8).toFixed(3)};` : ''}
-        float oc=texture2D(aoMap,vAoMapUv).r,up=step(.6,vWn.y);vec2 q=mix(vec2(vWp.x+vWp.z,vWp.y),vWp.xz,up);
-        float big=fb(q*mix(vec2(.5,.16),vec2(.13),up));diffuseColor.rgb*=mix(.66,1.22,big)*mix(${port ? '.7' : '.42'},1.,smoothstep(.05,.85,oc));
-        ${kind === 'hull' ? 'float ru=smoothstep(.40,.62,fb(q*vec2(.9,.45)+2.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.062,.038)*(.7+.6*fb(q*5.)),ru*.8);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.055,.085,.045)*(.6+.8*fb(q*3.)),smoothstep(3.2,1.2,vWp.y+fb(q*1.1)*1.6)*.75);' : ''}${kind === 'hullin' ? 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33)))*vec3(1.75,1.7,1.45),vec3(.30,.31,.27),.45);float ru=smoothstep(.50,.80,fb(q*vec2(2.4,.35)+7.)+.10*smoothstep(1.6,0.,abs(vWp.y-1.2)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.085,.045)*(.7+.6*fb(q*5.)),ru*.8);' : ''}
-        float streak=smoothstep(.50,.72,fb(vec2((vWp.x+vWp.z)*2.2,vWp.y*.22+5.)))*(1.-up);diffuseColor.rgb*=mix(vec3(1.),vec3(.60,.50,.42),streak*.7);
+        float oc=texture2D(aoMap,vAoMapUv).r,up=step(.6,vWn.y),fl=step(.6,abs(vWn.y));vec2 q=mix(vec2(vWp.x+vWp.z,vWp.y),vWp.xz,fl);
+        float big=fb(q*mix(vec2(.5,.16),vec2(.13),fl));diffuseColor.rgb*=mix(.66,1.22,big)*mix(${port ? '.7' : '.42'},1.,smoothstep(.05,.85,oc));
+        ${kind === 'hull' ? 'float ru=smoothstep(.40,.62,fb(q*vec2(.9,.45)+2.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.062,.038)*(.7+.6*fb(q*5.)),ru*.8);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.055,.085,.045)*(.6+.8*fb(q*3.)),smoothstep(3.2,1.2,vWp.y+fb(q*1.1)*1.6)*.75);' : ''}${kind === 'hullin' ? 'diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33)))*' + (k0 === 'shipw' ? 'vec3(1.9,1.88,1.72),vec3(.56,.57,.52),.62)' : k0 === 'shipin' ? 'vec3(1.8,1.76,1.55),vec3(.40,.40,.35),.55)' : 'vec3(1.75,1.7,1.45),vec3(.30,.31,.27),.45)') + ';float ru=smoothstep(.50,.80,fb(q*vec2(2.4,.35)+7.)+.10*smoothstep(1.6,0.,abs(vWp.y-1.2)));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.085,.045)*(.7+.6*fb(q*5.)),ru*.8);' : ''}
+        ${k0 === 'tile' ? 'vec2 tg=fract(q*vec2(2.5,5.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.49,.44),.45)*mix(.45,1.,step(.035,tg.x)*step(.06,tg.y))*(.82+.36*h21(floor(q*vec2(2.5,5.))));' : ''}
+        float streak=smoothstep(.50,.72,fb(vec2((vWp.x+vWp.z)*2.2,vWp.y*.22+5.)))*(1.-fl);diffuseColor.rgb*=mix(vec3(1.),vec3(.60,.50,.42),streak*.7);
         float tide=smoothstep(.22,-.22,vWp.y-${TY}-(fb(q*1.3)-.5)*${port ? '1.1' : '.5'})*(1.-up);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.40,.47,.41),tide*.85);
         float pud=${deck ? 'up*step(vWp.y,.3)*smoothstep(.535-uWet*.10,.575-uWet*.08,fb(vWp.xz*.21+11.))' : mud ? 'smoothstep(.55,.60,fb(vWp.xz*.19+3.))' : '0.'};pud=max(pud,up*uWet*smoothstep(.54,.60,fb(vWp.xz*.37+3.)));
         float damp=${deck ? 'up*step(vWp.y,.3)*smoothstep(.42,.55,fb(vWp.xz*.21+11.))' : mud ? 'smoothstep(.40,.56,fb(vWp.xz*.19+3.))' : '0.'};damp=max(damp,up*uWet*.85);diffuseColor.rgb*=1.-damp*.38-pud*.22;
         float grit=smoothstep(.75,.35,oc)*up;diffuseColor.rgb*=mix(vec3(1.),vec3(.72,.62,.52),grit*.6);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (mud ? 'roughnessFactor=mix(mix(max(roughnessFactor,.82),.62,damp),.17,pud);' : 'roughnessFactor=mix(mix(roughnessFactor,roughnessFactor*.6,max(damp,tide*.8)),.05,pud);'))
-      .replace('#include <emissivemap_fragment>', port ? `vec3 bk=texture2D(aoMap,vAoMapUv).rgb;totalEmissiveRadiance+=diffuseColor.rgb*(bk.g*bk.g*vec3(1.,.74,.46)*uBake.x+bk.b*bk.b*${vill ? 'vec3(1.,.13,.05)' : 'vec3(.74,.90,1.)'}*uBake.y);` : '#include <emissivemap_fragment>')
+      .replace('#include <emissivemap_fragment>', port ? `vec3 bk=texture2D(aoMap,vAoMapUv).rgb;totalEmissiveRadiance+=diffuseColor.rgb*(bk.g*bk.g*${LC[port] || 'vec3(1.,.74,.46)'}*uBake.x+bk.b*bk.b*${vill ? 'vec3(1.,.13,.05)' : 'vec3(.74,.90,1.)'}*uBake.y);` : '#include <emissivemap_fragment>')
       .replace('#include <normal_fragment_maps>', `${port && kind === 'top' ? 'normal=normalize(vNormal);' : '#include <normal_fragment_maps>'}
 normal=normalize(mix(normal,nonPerturbedNormal,pud*.97));
         if(uWet>.01&&pud>.05){vec2 rp=vec2(0.);for(int l=0;l<2;l++){vec2 g=vWp.xz*(l==0?1.7:2.6)+float(l)*4.3,i=floor(g);float h=h21(i),tt=fract(uWt*1.25+h*7.);vec2 e=fract(g)-.5-(vec2(h21(i+3.1),h21(i+7.7))-.5)*.4;float L=length(e),q=L-tt*.42;rp+=e/(L+.02)*sin(q*70.)*smoothstep(.09,0.,abs(q))*(1.-tt);}normal=normalize(normal+(viewMatrix*vec4(rp.x,0.,rp.y,0.)).xyz*.42*uWet*pud);}`);
   };
-  m.customProgramCacheKey = () => (vill ? 'vill' : port ? 'port' : 'big') + kind; return m;
+  m.customProgramCacheKey = () => (vill ? 'vill' + (LC[port] ? port : '') : port ? 'port' : 'big') + (kind === 'hullin' || k0 === 'tile' ? k0 : kind); return m;
 }
 
 // ── 組裝 ──
@@ -279,17 +281,26 @@ function machines(list, put) {
 }
 
 // ── 燈下村 ──
-export function buildVillage(world, tex, models, V) {
-  const root = new THREE.Group(), kit = kitMat(tex, { grime: .6, glow: 2.4, lit: 1 }), kitP = kitMat(tex, { grime: .75 }), kitN = kitMat(tex, { grime: .6, lit: .2 }), D = new THREE.Object3D(); world.add(root); // kitN：木板沒有烘焙資料，給一點固定的燈光
-  models.vill.traverse(o => { if (!o.isMesh) return; const n = o.material.name; if (n.startsWith('big_')) { const k = n.slice(4); o.material = bigMat(k, tex, 'vill'); if (/^corr|top/.test(k)) o.material.side = THREE.DoubleSide; o.castShadow = k !== 'floor'; } else { o.material = kit; o.castShadow = true; } o.receiveShadow = true; }); root.add(models.vill);
+export function buildVillage(world, tex, models, V, id = 'vill') {
+  const root = new THREE.Group(), kit = kitMat(tex, { grime: .6, glow: 2.4, lit: 1, lc: LC[id] }), kitP = kitMat(tex, { grime: .75 }), kitN = kitMat(tex, { grime: .6, lit: .2, lc: LC[id] }), D = new THREE.Object3D(); world.add(root); // kitN：木板沒有烘焙資料，給一點固定的燈光
+  models[id].traverse(o => { if (!o.isMesh) return; const n = o.material.name; if (n.startsWith('big_')) { const k = n.slice(4); o.material = bigMat(k, tex, id); if (/^corr|top/.test(k)) o.material.side = THREE.DoubleSide; o.castShadow = k !== 'floor'; } else { o.material = kit; o.castShadow = true; } o.receiveShadow = true; }); root.add(models[id]);
   const put = (name, x, y, z, ry = 0, s = 1, mat = kitP) => { const o = models[name].clone(true); o.position.set(x, y, z); o.rotation.y = ry; o.scale.setScalar(s); o.traverse(m => { if (m.isMesh) { m.material = mat; m.castShadow = m.receiveShadow = true; } }); root.add(o); return o; };
   const inst = (name, L) => { models[name].updateMatrixWorld(true); models[name].traverse(o => { if (!o.isMesh) return; const im = new THREE.InstancedMesh(o.geometry, o.material, L.length), t = new THREE.Matrix4(); L.forEach(([x, y, z], i) => { D.position.set(x, y, z); D.rotation.set(0, i * 2.3, 0); D.updateMatrix(); im.setMatrixAt(i, t.multiplyMatrices(D.matrix, o.matrixWorld)); }); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); }); };
   inst('p_barrel_01', V.drum.filter((_, i) => i % 3)); inst('p_barrel_03', V.drum.filter((_, i) => i % 3 === 0));
-  return { root, kit: kitN, pumps: V.pump.map(([x, y, z, r]) => put('s_pump', x, y, z, r)), stations: machines(V.station, put) };
+  // 貨櫃、木箱、護欄、發電機：跟其他地圖同一批模型
+  const many = (name, ms, cols, mat) => { if (!ms.length) return; models[name].updateMatrixWorld(true); models[name].traverse(o => { if (!o.isMesh) return; const im = new THREE.InstancedMesh(o.geometry, mat || o.material, ms.length), t = new THREE.Matrix4(); ms.forEach((m, i) => { im.setMatrixAt(i, t.multiplyMatrices(m, o.matrixWorld)); if (cols) im.setColorAt(i, cols[i]); }); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); root.add(im); }); };
+  const at = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) => { D.position.set(x, y, z); D.rotation.set(0, ry, 0); D.scale.set(sx, sy, sz); D.updateMatrix(); return D.matrix.clone(); }, spot = r => { const w = r[2] - r[0], d = r[3] - r[1]; return [(r[0] + r[2]) / 2, r[4], (r[1] + r[3]) / 2, w >= d ? 0 : Math.PI / 2, Math.max(w, d)]; }, cv = k => V.cover.filter(r => r[5] === k).map(spot);
+  many('s_cont', V.cont.map((r, i) => { const [x, y, z, ry] = spot(r); return at(x, y, z, ry + (i % 2 ? Math.PI : 0)); }), V.cont.map(r => new THREE.Color(r[5]).multiplyScalar(1.15)), kitMat(tex, { grime: 1 }));
+  many('p_concrete_road_barrier', cv('barrier').map(([x, y, z, r, l]) => at(x, y, z, r, l / 1.54, 1.18, 1.25))); many('p_concrete_road_barrier_02', cv('barrier2').map(([x, y, z, r, l]) => at(x, y, z, r, l / 1.56, .92, 1.5)));
+  many('p_portable_generator', cv('gen').map(([x, y, z, r], i) => at(x, y, z, r + (i % 2 ? Math.PI : 0), 1.7, 1.72, 1.6)));
+  const cr = []; cv('crate').forEach(([x, y, z, r], n) => { for (let l = 0; l < 3; l++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { if (l === 2 && a + b === n % 3) continue; const u = (a - .5) * .98, v = (b - .5) * .52, c = Math.cos(r), s = Math.sin(r); cr.push(at(x + u * c + v * s, y + l * .335, z - u * s + v * c, r + Math.sin(cr.length * 7) * .04, 1.16, 1.12, 1.08)); } }); many('p_old_military_crate', cr); D.scale.set(1, 1, 1);
+  // 風場：塔筒、機艙和會轉的葉片，近的四座加上遠處一排
+  const far = id === 'wind' ? [...V.tower.map(([x, z], i) => [x, -1.2, z, 1.3, i]), ...[[120, -150], [-40, -190], [-190, -60], [170, 60], [60, 180], [-130, 150], [10, 240], [-230, 110]].map(([x, z], i) => [x, -4, z, 1.1, i])].map(([x, y, z, s, i], n) => { const o = put('s_wind', x, y, z, Math.atan2(SUN.x, SUN.z) + .5 + (n < 4 ? [.1, -.5, .3, -.2][i] : 0), s); if (n > 3) o.traverse(m => { m.castShadow = false; }); return { r: o.getObjectByName('rotor'), k: n === 2 ? .04 : .32 + (i % 4) * .06 }; }) : [];
+  return { root, far, kit: kitN, pumps: V.pump.map(([x, y, z, r]) => put('s_pump', x, y, z, r)), stations: machines(V.station, put) };
 }
 
 // ── 沉港 ──
-export function buildPort(world, tex, models, kit) {
+export function buildPort(world, tex, models, kit, X) {
   const scene = new THREE.Group(), L = cur, kitC = kitMat(tex, { grime: 1 }), kitI = kitMat(tex, { glow: 2.2, grime: .55 }), D = new THREE.Object3D(); world.add(scene);
   const decal = kitMat(tex, { grime: .9, worn: 1 }); decal.transparent = true; decal.opacity = .82; decal.polygonOffset = true; decal.polygonOffsetFactor = decal.polygonOffsetUnits = -2; decal.depthWrite = false;
   const pane = new THREE.MeshStandardMaterial({ color: '#1d2c30', roughness: .14, metalness: .2 }); pane.onBeforeCompile = s => { s.uniforms.uBake = BAKE; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uBake;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=vec3(.50,.62,.70)*uBake.y*.09;'); };
@@ -315,5 +326,6 @@ export function buildPort(world, tex, models, kit) {
   for (const k of ['locker', 'chest', 'safe']) { const B = boxes.filter(b => b.k === k), ms = B.map(b => at(b.pos.x, b.pos.y, b.pos.z, b.ry)); B.forEach((b, i) => { b.n = i; b.m = ms[i]; }); inst('s_' + k, ms, null, kitI, o => !/lid/.test(o.name + o.parent.name)); lids[k] = inst('s_' + k, ms, null, kitI, o => /lid/.test(o.name + o.parent.name)); }
   { const B = boxes.filter(b => b.k === 'crate'); B.forEach((b, i) => { b.n = i; b.m = at(b.pos.x, b.pos.y + .37, b.pos.z, b.ry + .12, 1.12, 1.1, 1.2); }); inst('p_old_military_crate', B.map(b => at(b.pos.x, b.pos.y, b.pos.z, b.ry, 1.12, 1.1, 1.2))); lids.crate = inst('p_old_military_crate', B.map(b => b.m)); }
   const swing = (b, k) => { for (const im of lids[b.k]) { if (b.k === 'crate') M4.copy(b.m).multiply(M5.makeRotationY(k * .55)).setPosition(b.pos.x + Math.sin(b.ry) * k * .1, b.pos.y + .37, b.pos.z + Math.cos(b.ry) * k * .1); else { const p = im.userData.base.elements; M4.copy(b.m).multiply(M5.makeTranslation(p[12], p[13], p[14])).multiply(b.k === 'chest' ? M5.makeRotationX(-k * 1.75) : M5.makeRotationY(-k * 1.9)); } im.setMatrixAt(b.n, M4); im.instanceMatrix.needsUpdate = true; } };
-  return { root: scene, doors, boxes, swing, beacons, light, kitI };
+  const kitP = kitMat(tex, { grime: .75 }), mk = (...a) => put(...a, 1, kitP), pumps = X.pump.map(([x, y, z, r]) => mk('s_pump', x, y, z, r)), stations = machines(X.station, mk);
+  return { root: scene, doors, boxes, swing, beacons, light, kitI, pumps, stations, extra: [...pumps, ...stations.map(s => s.o)] };
 }

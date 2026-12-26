@@ -3,6 +3,7 @@
 // 房主只管波次、出怪與結算；房主離開時由下一位接手。全部狀態都放在 presence（整包覆蓋），事件用序號＋確認，漏掉的包不影響結果。
 import * as THREE from 'three';
 import * as W from './world.js';
+import { MAPS, mapId } from './maps.js';
 import * as A from './audio.js';
 import { CORAL, MINT, TYPE } from './enemies.js';
 const V = THREE.Vector3, R = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), t1 = new V(), t2 = new V();
@@ -38,12 +39,12 @@ export function makeNet(G, api) {
       flush(); d.qs = qs; d.q = q.map(x => x[1]); const st = P.down ? (P.dead ? 2 : 1) : 0;
       d.p = enc((P.pos.x + 70) * 50, 2) + enc((P.pos.y + 20) * 60, 2) + enc((P.pos.z + 70) * 50, 2) + enc(ang(P.yaw) / TAU * 8000, 2) + enc((P.pitch + 2) * 1000, 2) + enc(api.gun(), 1) + enc(fireN % 8100, 2) + enc(st, 1) + enc(P.hp, 2) + enc(P.max, 2) + enc(bleed, 1) + enc((P.slide > 0 ? 1 : 0) | (api.ads() > .5 ? 2 : 0), 1);
       d.e = G.en.list.filter(e => !e.net && e.alive && Number.isInteger(e.id)).map(packE).join(''); d.v = liftAt || null; d.pk = pk; d.sc = [G.score, ...stat]; d.g = N.host ? hostState() : null;
-    } else d.g = N.host ? { s: 0, df: api.cfg.diff, md: mode, mp: api.map() === 'vill' ? 1 : 0 } : null;
+    } else d.g = N.host ? { s: 0, df: api.cfg.diff, md: mode, mp: ix(api.map()) } : null;
     // 上限 4 KiB：太大就先不送最舊的特效事件
     let s = JSON.stringify(d); if (s.length > 3900) { d.q = d.q.slice(0, 40).map(x => 'of'.includes(x[0]) ? 0 : x); /* 留空位，序號才不會錯開 */ s = JSON.stringify(d); } N.st.tx += s.length; N.st.n++; N.st.max = Math.max(N.st.max, s.length); room.set(d);
   }
   const SC = { play: 1, clear: 2, pick: 2, end: 3 };
-  const hostState = () => ({ mp: gmap === 'vill' ? 1 : 0, bd: gmap === 'vill' ? G.board.str() : 0, s: SC[G.state] || 1, md: gmode, w: G.wave, df: api.cfg.diff, pr: r1(G.sys.prep), wt: r1(api.waveT()), q: api.queue(), to: gmode === 'horde' ? G.horde.total : G.total, ev: G.sys.evac ? [r1(G.sys.evac.t), r1(G.sys.evac.hold)] : 0, xv: N.evw ? 1 : 0, rt: N.retry ? 1 : 0, wn: win });
+  const hostState = () => ({ mp: ix(gmap), bd: G.place ? G.board.str() : 0, s: SC[G.state] || 1, md: gmode, w: G.wave, df: api.cfg.diff, pr: r1(G.sys.prep), wt: r1(api.waveT()), q: api.queue(), to: gmode === 'horde' ? G.horde.total : G.total, ev: G.sys.evac ? [r1(G.sys.evac.t), r1(G.sys.evac.hold)] : 0, xv: N.evw ? 1 : 0, rt: N.retry ? 1 : 0, wn: win });
 
   // ── 接收 ──
   function recv() {
@@ -52,7 +53,7 @@ export function makeNet(G, api) {
     for (const p of N.peers.values()) { p.fresh = seen.has(p.u) && now - p.at < 3000; if (!seen.has(p.u) && now - p.at > 1500) { drop(p); N.peers.delete(p.u); if (p.m === match && match) { big(`${p.nm}離開了`, ''); A.play('err', .3); } } }
   }
   function take(p, d, now) {
-    if (d.t < p.t && p.t - d.t < 5000) return; const pt = p.t, gap = pt < 0 ? 0 : Math.min(3000, now - p.at); p.t = num(d.t); p.at = now; p.nm = String(d.nm || '').replace(/\s+/g, ' ').slice(0, 8) || '隊友'; p.j = int(d.j, 99, 1, 999); p.h = int(d.h, 0, 0, 9999); p.ack = num(d.a?.[me], 0); p.pk = int(d.pk, 0, 0, 9999); p.v = typeof d.v === 'string' ? d.v : null; p.g = d.g && typeof d.g === 'object' && !Array.isArray(d.g) ? { ...d.g, s: int(d.g.s, 0, 0, 3), w: int(d.g.w, 1, 1, 999), df: int(d.g.df, 1, 0, 2), md: d.g.md === 'horde' ? 'horde' : 'wave', mp: d.g.md === 'horde' && d.g.mp === 1 ? 1 : 0, bd: typeof d.g.bd === 'string' ? d.g.bd.slice(0, 40) : '', q: Array.isArray(d.g.q) ? d.g.q.slice(0, 12).map(v => int(v, 0, 0, 900)) : [] } : null; const om = p.m; p.m = int(d.m, 0, 0, 1e9);
+    if (d.t < p.t && p.t - d.t < 5000) return; const pt = p.t, gap = pt < 0 ? 0 : Math.min(3000, now - p.at); p.t = num(d.t); p.at = now; p.nm = String(d.nm || '').replace(/\s+/g, ' ').slice(0, 8) || '隊友'; p.j = int(d.j, 99, 1, 999); p.h = int(d.h, 0, 0, 9999); p.ack = num(d.a?.[me], 0); p.pk = int(d.pk, 0, 0, 9999); p.v = typeof d.v === 'string' ? d.v : null; p.g = d.g && typeof d.g === 'object' && !Array.isArray(d.g) ? { ...d.g, s: int(d.g.s, 0, 0, 3), w: int(d.g.w, 1, 1, 999), df: int(d.g.df, 1, 0, 2), md: d.g.md === 'horde' ? 'horde' : 'wave', mp: int(d.g.mp, 0, 0, MAPS.length - 1), bd: typeof d.g.bd === 'string' ? d.g.bd.slice(0, 40) : '', q: Array.isArray(d.g.q) ? d.g.q.slice(0, 12).map(v => int(v, 0, 0, 900)) : [] } : null; const om = p.m; p.m = int(d.m, 0, 0, 1e9);
     // 時間對齊：最快到的包當基準，其餘算晚到多少，用來決定畫面延遲
     const o = now - p.t; p.off = Math.min(p.off + .4, o); if (pt >= 0) p.late.push(Math.min(2000, now - p.off - pt)); if (p.late.length > 60) p.late.shift(); if (N.on && p.m === match && !document.hidden) { N.gp.n++; N.gp.t += gap; N.gp.max = Math.max(N.gp.max, gap); }
     // 新包到的那一刻，手上最新的位置已經多舊；延後這麼久，畫面才不會走完了還沒收到下一個位置
@@ -93,10 +94,10 @@ export function makeNet(G, api) {
     else if (k === 'h') { if (a !== me || P.down || G.state !== 'play') return; if (P.hp < P.max) { P.hp = Math.min(P.max, P.hp + clamp(num(b), 0, 40)); G.fx.spray(t1.copy(P.pos).setY(P.pos.y + 1.1), 8, 3, MINT, .05); A.play('pick', .35, 1.5); } if (N.now() - healT > 6000) { healT = N.now(); feed(`${p.nm}替您補血`); } }
     else if (k === 'y') { if (G.gear.list.length < 24) G.gear.remote(int(a, 99, 0, 99), V3(2), num(x[5])); }
     else if (k === 'p') { if (N.host) api.skip(); }
-    else if (gmode === 'horde' && 'zlmi'.includes(k)) G.horde.event(k, a, b, c); else if (k === 'j' && gmap === 'vill') G.board.event(int(a, 99, 0, 99), num(b));
+    else if (gmode === 'horde' && 'zlmi'.includes(k)) G.horde.event(k, a, b, c); else if (k === 'j' && G.place) G.board.event(int(a, 99, 0, 99), num(b));
   }
   const feed = t => { const li = el('li', '', t); $('feed').prepend(li); setTimeout(() => li.remove(), 2600); while ($('feed').children.length > 4) $('feed').lastChild.remove(); };
-  const assist = (e, p) => { const n = G.sys.gain((G.sys.PTS[e.type] || e.T.sc || 30) * ASSIST); if (e.type === 'dredger') G.sys.dropMoon(e.pos); G.score += Math.round(e.T.pts * ASSIST); G.sys.addXp?.(0); if (!e.T.inst || e.type === 'giant' || e.type === 'howler') feed(`${p.nm} ${e.T.inst ? '擊倒' : '擊毀'} ${e.T.name} 零件 +${n}`); };
+  const assist = (e, p) => { const n = G.sys.gain((G.sys.PTS[e.type] || e.T.sc || 30) * ASSIST); if (G.sys.boss(e)) G.sys.dropMoon(e.pos); G.score += Math.round(e.T.pts * ASSIST); G.sys.addXp?.(0); if (!e.T.inst || e.type === 'giant' || e.type === 'howler') feed(`${p.nm} ${e.T.inst ? '擊倒' : '擊毀'} ${e.T.name} 零件 +${n}`); };
 
   // ── 本機的怪與傷害 ──
   N.shotN = () => { fireN++; };
@@ -141,7 +142,7 @@ export function makeNet(G, api) {
   const rise = (k, p) => { P.down = P.dead = false; P.hp = Math.round(P.max * k); P.inv = 2.5; P.hurtT = 0; bleed = 0; if (p) big('站起來了', `${p.nm}扶起您`); A.play('ok', .7, 1.3); G.fx.spray(t1.copy(P.pos).setY(P.pos.y + .8), 18, 4, MINT, .06); };
   function rescue(dt) {
     N.near = null; lifted = Math.max(0, lifted - dt); for (const p of mates()) if (p.v === me) { lifted = .4; N.by = p.nm; }
-    if (P.down) { liftAt = null; lift = 0; if (!P.dead && !lifted && G.state === 'play' && (bleed -= dt) <= 0) { P.dead = true; bleed = 0; big('撐不住了', '下一波開始時會回到甲板'); } return; }
+    if (P.down) { liftAt = null; lift = 0; if (!P.dead && !lifted && G.state === 'play' && (bleed -= dt) <= 0) { P.dead = true; bleed = 0; big('撐不住了', `下一波開始時會回到${mapId(gmap).at}`); } return; }
     let bd = REACH; for (const p of mates()) { if (p.s !== 1) continue; const d = Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d < bd && Math.abs(p.pos.y - P.pos.y) < 1.6) { bd = d; N.near = p; } }
     if (N.near && api.useHeld() && G.state === 'play') { liftAt = N.near.u; lift += dt; if (R() < dt * 14) G.fx.spray(t1.copy(N.near.pos).setY(N.near.pos.y + .5), 1, 2, MINT, .05, null, -2, .5); if (lift >= LIFT) { ev('r', N.near.u); N.near.s = 0; lift = 0; liftAt = null; G.score += 150; stat[2] = (stat[2] || 0) + 1; A.play('ok', .6, 1.2); big('扶起隊友', '+150'); } } else { lift = Math.max(0, lift - dt * 3); if (!lift) liftAt = null; }
   }
@@ -150,7 +151,7 @@ export function makeNet(G, api) {
 
   // ── 波次 ──
   N.scale = w => w.map((c, i) => i === 3 || i === 4 || !c ? c : Math.round(c * COUNT[N.count() - 1])); N.hp = t => !N.on ? 1 : (t === 'dredger' || t === 'giant' ? BOSS : gmode === 'horde' ? ZHP : HPX)[Math.min(3, N.count() - 1)];
-  N.keep = o => { keep = o; if (P.down) { rise(.7); const s = api.start(); P.pos.set(s[0] + (R() - .5) * 3, s[1], s[2] + R() * (gmap === 'vill' ? 1 : 2)); P.vel.set(0, 0, 0); } dead.forEach((t, id) => { if (N.now() - t > 60000) dead.delete(id); }); pickAt = 0; win = 0; };
+  N.keep = o => { keep = o; if (P.down) { rise(.7); const s = api.start(); P.pos.set(s[0] + (R() - .5) * 3, s[1], s[2] + R() * (gmap === 'deck' ? 2 : 1)); P.vel.set(0, 0, 0); } dead.forEach((t, id) => { if (N.now() - t > 60000) dead.delete(id); }); pickAt = 0; win = 0; };
   N.clear = () => { if (P.down) rise(.5); }; N.picked = () => { pk = G.wave; G.state = 'clear'; show(null); $('hud').hidden = false; $('touch').hidden = !TOUCH; };
   N.ended = w => { seen3 = false; win = w === 'evac' ? 2 : w ? 1 : -1; };
   function hostTick() {
@@ -164,7 +165,7 @@ export function makeNet(G, api) {
     if (g.w > G.wave + 1) { api.jump(g.w - 1); }
     if (g.w > G.wave) { auto(); if (G.state !== 'end' || win === 1) { api.next(!!g.xv); } } else if (g.w < G.wave - 0) return;
     if (g.s === 2 && G.state === 'play') api.done(); if (g.s === 3 && G.state !== 'end') api.end(g.wn === 2 ? 'evac' : g.wn === 1);
-    if (G.state === 'play' && g.s === 1) { api.sync(num(g.pr), num(g.wt)); G.total = num(g.to, 1); if (gmode === 'horde') G.horde.total = G.total; if (gmap === 'vill') G.board.sync(g.bd); if (G.sys.evac && Array.isArray(g.ev)) { if (Math.abs(G.sys.evac.t - num(g.ev[0])) > .6) G.sys.evac.t = num(g.ev[0]); G.sys.evac.hold = num(g.ev[1]); } }
+    if (G.state === 'play' && g.s === 1) { api.sync(num(g.pr), num(g.wt)); G.total = num(g.to, 1); if (gmode === 'horde') G.horde.total = G.total; if (G.place) G.board.sync(g.bd); if (G.sys.evac && Array.isArray(g.ev)) { if (Math.abs(G.sys.evac.t - num(g.ev[0])) > .6) G.sys.evac.t = num(g.ev[0]); G.sys.evac.hold = num(g.ev[1]); } }
   }
   N.cap = c => Math.min(TOUCH ? 18 : 26, Math.round(c * CAPX[N.count() - 1]));
   N.crowd = c => Math.min(TOUCH ? 24 : 63, Math.round(c * [1, 1.4, 1.75, 2.1][Math.min(3, N.count() - 1)]));
@@ -174,9 +175,10 @@ export function makeNet(G, api) {
 
   // ── 開始、接手、離開 ──
   N.lagText = () => N.gp.n < 10 ? '' : `。隊友資料平均每 ${Math.round(N.gp.t / N.gp.n)} 毫秒一次，最長空了 ${Math.round(N.gp.max)} 毫秒，畫面延後 ${Math.round(Math.max(0, ...mates().map(p => p.lag || 0)))} 毫秒`;
-  function begin(id, run, retry, md, mp) { gmode = md; gmap = md === 'horde' ? mp : 'deck'; N.gp = { n: 0, t: 0, max: 0 }; match = id; N.on = true; N.retry = retry; dead.clear(); q = []; qs += 1; pk = 0; stat = [0, 0, 0]; bossT = 0; P.down = P.dead = false; bleed = 0; win = 0; N.evw = false; vis = []; if (!base) { const u = new Set([...N.peers.values()].map(p => p.b)); do base = 1 + (R() * 350 | 0); while (u.has(base)); } for (const p of N.peers.values()) { p.buf = []; p.s = 0; p.fn = -1; } api.begin(run, gmode, gmap); board(); }
-  N.start = (run, retry) => { if (!N.host || N.wait_) return; const md = retry ? gmode : mode, mp = retry ? gmap : api.map(), go = () => { N.wait_ = false; if (room && N.host) begin(1 + (R() * 1e6 | 0), run, retry, md, mp); }; if (api.ready(md)) return go(); N.wait_ = true; api.prep(md).then(ok => { N.wait_ = false; if (ok) go(); }); };
-  N.ready_ = md => api.prep(md, true);
+  function begin(id, run, retry, md, mp) { gmode = md; gmap = mp; N.gp = { n: 0, t: 0, max: 0 }; match = id; N.on = true; N.retry = retry; dead.clear(); q = []; qs += 1; pk = 0; stat = [0, 0, 0]; bossT = 0; P.down = P.dead = false; bleed = 0; win = 0; N.evw = false; vis = []; if (!base) { const u = new Set([...N.peers.values()].map(p => p.b)); do base = 1 + (R() * 350 | 0); while (u.has(base)); } for (const p of N.peers.values()) { p.buf = []; p.s = 0; p.fn = -1; } api.begin(run, gmode, gmap); board(); }
+  N.start = (run, retry) => { if (!N.host || N.wait_) return; const md = retry ? gmode : mode, mp = retry ? gmap : api.map(), go = () => { N.wait_ = false; if (room && N.host) begin(1 + (R() * 1e6 | 0), run, retry, md, mp); }; if (api.ready(md, mp)) return go(); N.wait_ = true; api.prep(md, false, mp).then(ok => { N.wait_ = false; if (ok) go(); }); };
+  N.ready_ = md => api.prep(md, true); const ix = id => MAPS.findIndex(m => m.id === id);
+  N.someone = () => { const L = [...(P.down ? [] : [P.pos]), ...mates().filter(up_).map(p => p.pos)]; return L[R() * L.length | 0] || P.pos; }; // 隨機一位還站著的人：大地圖的怪出現在他附近
   N.again = () => { const w = win; if (!N.host) return; if (w === 2) N.start(null); else if (w === 1) { lock(); G.state = 'end'; api.offer(); } else N.start(keep, true); };
   function back() { N.on = false; match = 0; clean(); G.en.clear(); api.toMenu(); N.panel(); }
   const clean = () => { P.down = P.dead = false; N.near = null; N.ovl = false; for (const p of N.peers.values()) { if (p.av) scene.remove(p.av.o); p.av = null; p.tag?.remove(); p.tag = null; } $('crew').replaceChildren(); $('crew').hidden = true; if (myDiff !== null) { api.cfg.diff = myDiff; myDiff = null; } };
@@ -193,8 +195,8 @@ export function makeNet(G, api) {
   // ── 每格 ──
   N.tick = dt => {
     if (!room) return; const now = N.now(); recv(); elect(now); if (!room) return;
-    if (!N.host && g && g.s > 0 && N.hostP.m && N.hostP.m !== match && j) { if (myDiff === null) myDiff = api.cfg.diff; api.cfg.diff = clamp(num(g.df, 1), 0, 2); const w = Math.max(1, num(g.w, 1)), k = g.rt && keep && keep.wave === w ? keep : w > 1 ? { wave: w, ups: {}, sys: { scrap: 250 * (w - 1) } } : null; if ((g.s === 1 || g.s === 2) && api.ready(g.md)) begin(N.hostP.m, k, !!g.rt, g.md, g.mp ? 'vill' : 'deck'); }
-    if (!N.on && !document.hidden) { const md = N.host ? mode : g?.md; if (md && !api.ready(md) && now - (N.preT ?? -1e9) > 6000) { N.preT = now; api.prep(md, true); } } // 還在房間裡就先載好模型
+    if (!N.host && g && g.s > 0 && N.hostP.m && N.hostP.m !== match && j) { if (myDiff === null) myDiff = api.cfg.diff; api.cfg.diff = clamp(num(g.df, 1), 0, 2); const w = Math.max(1, num(g.w, 1)), k = g.rt && keep && keep.wave === w ? keep : w > 1 ? { wave: w, ups: {}, sys: { scrap: 250 * (w - 1) } } : null; if ((g.s === 1 || g.s === 2) && api.ready(g.md, MAPS[g.mp].id)) begin(N.hostP.m, k, !!g.rt, g.md, MAPS[g.mp].id); }
+    if (!N.on && !document.hidden) { const md = N.host ? mode : g?.md, mp = N.host ? api.map() : MAPS[g?.mp || 0].id; if (md && !api.ready(md, mp) && now - (N.preT ?? -1e9) > 6000) { N.preT = now; api.prep(md, true, mp); } } // 還在房間裡就先載好模型
     if (N.on) { if (N.host) hostTick(); else follow(); if (!N.on) return; rescue(dt); if ((giveT -= dt) <= 0) { giveT = .8; retarget(); if (!N.host) for (const e of [...G.en.list]) if (e.net && now - e.seen > 6000) { const p = N.peers.get(e.net); if (!p || p.m !== match) G.en.remove(e); } if (N.host) for (const e of G.en.list) if (e.net) { const p = N.peers.get(e.net); if (!p?.fresh || (p.m !== match)) { if (now - e.seen > 3000) claimE(e); } } } if (now - offT > 1000) { offT = now; N.offline = !room.ok(); } }
     if ((sendT -= dt) <= 0) { sendT = Math.max(0, sendT + SEND); send(); }
   };
@@ -225,7 +227,7 @@ export function makeNet(G, api) {
 
   // ── 介面 ──
   let bk = ''; function board() { const L = mates().sort((a, b) => a.j - b.j), k = L.map(p => [p.u, p.nm, p.s, Math.round(p.hp / p.max * 20), p.s === 1 ? p.bleed : 0].join()).join('|'); if (k === bk && $('crew').children.length === L.length) return; bk = k; $('crew').hidden = !L.length; $('crew').replaceChildren(...L.map(p => { const d = el('div', p.s ? 'dn' : ''), i = el('i'); d.style.setProperty('--k', HUES[(p.j - 1) % 4]); i.style.setProperty('--h', p.hp / p.max * 100 + '%'); d.append(el('span', '', p.nm), el('em', '', p.s === 1 ? `倒地 ${p.bleed}` : p.s === 2 ? '下波回來' : ''), i); return d; })); }
-  N.hud = set => { board(); const b = $('dwn'); b.hidden = !P.down; if (P.down) { const t = P.dead ? gmap === 'vill' ? '下一波回到村子' : '下一波回到甲板' : lifted ? `${N.by}正在扶您` : `撐住 ${Math.ceil(bleed)} 秒`; if (b.textContent !== t) b.textContent = t; } set('ob', N.offline ? '連線中斷，正在重新連線' : N.waiting() || (G.state === 'play' && N.near ? '' : '')); };
+  N.hud = set => { board(); const b = $('dwn'); b.hidden = !P.down; if (P.down) { const t = P.dead ? `下一波回到${mapId(gmap).at}` : lifted ? `${N.by}正在扶您` : `撐住 ${Math.ceil(bleed)} 秒`; if (b.textContent !== t) b.textContent = t; } set('ob', N.offline ? '連線中斷，正在重新連線' : N.waiting() || (G.state === 'play' && N.near ? '' : '')); };
   N.table = () => [{ nm: N.name() + '（您）', sc: [G.score, ...stat], c: HUES[(j - 1) % 4] }, ...mates().map(p => ({ nm: p.nm, sc: p.sc, c: HUES[(p.j - 1) % 4] }))].sort((a, b) => b.sc[0] - a.sc[0]).map(r => { const d = el('div'); d.style.setProperty('--k', r.c); d.append(el('b', '', r.nm), el('span', '', `分數 ${num(r.sc[0]).toLocaleString()}`), el('span', '', `擊毀 ${num(r.sc[1])}`), el('span', '', `倒地 ${num(r.sc[2])}`)); return d; });
   const status = t => { $('rms').textContent = t; };
   const AB = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', gen = () => Array.from({ length: 4 }, () => AB[R() * AB.length | 0]).join('');
@@ -241,7 +243,7 @@ export function makeNet(G, api) {
   const swatch = c => { const i = el('i'); i.style.background = c; return i; };
   function panel() {
     const inn = !!room; $('rm1').hidden = inn; $('rm2').hidden = !inn; if (!inn) { const L = (link?.lobby.peers() || []).filter(p => !p.me && p.d.rv === 3 && typeof p.d.rc === 'string' && /^[A-Z0-9]{4}$/.test(p.d.rc)), k = 'o' + L.map(p => p.d.rc + p.d.rp + p.d.rs + p.d.rm).join(); if (k !== pkey) { pkey = k; $('rol').replaceChildren(...L.map(p => { const b = el('button', 'btn'); b.append(el('b', '', p.d.rc), el('span', '', `${String(p.d.rn || '').slice(0, 8)}的房間`), el('em', '', `${p.d.rm === 'horde' ? '屍潮' : '十次浪潮'}　${num(p.d.rp, 1)}／4${p.d.rs ? '　進行中' : ''}`)); b.onclick = () => { A.play('click', .5); enter(p.d.rc); }; return b; })); $('roh').textContent = L.length ? '可以加入的房間' : '目前沒有等人的房間'; } return; }
-    const L = [{ nm: N.name(), j, h, me: 1 }, ...[...N.peers.values()].filter(p => p.fresh)].sort((a, b) => a.j - b.j), k = 'r' + code + N.host + api.cfg.diff + mode + api.map() + (g?.md ?? '') + (g?.mp ?? '') + (g?.df ?? '') + L.map(p => p.nm + p.j + (p.h > 0)).join(); if (k === pkey) return; pkey = k; $('rcd').textContent = code; $('rpl').replaceChildren(...Array.from({ length: MAXP }, (_, i) => { const p = L[i], d = el('div', p ? '' : 'emp'); if (p) d.append(swatch(HUES[(p.j - 1) % 4]), el('b', '', p.nm + (p.me ? '（您）' : '')), el('span', '', (p.me ? N.host : p.h > 0) ? '房主' : '')); else d.append(swatch('transparent'), el('b', '', '空位')); return d; })); $('rgo').hidden = !N.host; $('rgo').textContent = L.length > 1 ? `${L.length} 人出發` : '先一個人出發'; $('rdf').hidden = $('rmd').hidden = !N.host; document.querySelectorAll('[data-cm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cm === mode)); $('rmp').hidden = !N.host || mode !== 'horde'; api.mapUI(); $('rwt').hidden = N.host; $('rwt').textContent = `等房主開始，玩「${g?.md === 'horde' ? `屍潮，${g.mp ? '燈下村' : '甲板'}` : '十次浪潮'}」，難度「${['平潮', '漲潮', '瘋狗浪'][num(g?.df, 1)] || '漲潮'}」`;
+    const L = [{ nm: N.name(), j, h, me: 1 }, ...[...N.peers.values()].filter(p => p.fresh)].sort((a, b) => a.j - b.j), k = 'r' + code + N.host + api.cfg.diff + mode + api.map() + (g?.md ?? '') + (g?.mp ?? '') + (g?.df ?? '') + L.map(p => p.nm + p.j + (p.h > 0)).join(); if (k === pkey) return; pkey = k; $('rcd').textContent = code; $('rpl').replaceChildren(...Array.from({ length: MAXP }, (_, i) => { const p = L[i], d = el('div', p ? '' : 'emp'); if (p) d.append(swatch(HUES[(p.j - 1) % 4]), el('b', '', p.nm + (p.me ? '（您）' : '')), el('span', '', (p.me ? N.host : p.h > 0) ? '房主' : '')); else d.append(swatch('transparent'), el('b', '', '空位')); return d; })); $('rgo').hidden = !N.host; $('rgo').textContent = L.length > 1 ? `${L.length} 人出發` : '先一個人出發'; $('rdf').hidden = $('rmd').hidden = !N.host; document.querySelectorAll('[data-cm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cm === mode)); $('rmp').hidden = !N.host; api.mapUI(); $('rwt').hidden = N.host; $('rwt').textContent = `等房主開始，玩「${g?.md === 'horde' ? '屍潮' : '十次浪潮'}，${MAPS[g?.mp || 0].n}」，難度「${['平潮', '漲潮', '瘋狗浪'][num(g?.df, 1)] || '漲潮'}」`;
   }
   N.panel_ = () => { pkey = ''; };
   const on = (id, f) => $(id).addEventListener('click', () => { A.play('click', .5); f(); }); const saveName = () => store.set('name', $('rnm').value.trim().slice(0, 8));

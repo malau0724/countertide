@@ -1,9 +1,10 @@
 // 失控的港務機械：螯工、浮燈、閘衛、滾雷、修工、望潮、拖纜、蟄伏、疏浚母機
 import * as THREE from 'three';
-import { ground, groundAt, roofHit, ceil, canSee, HALF, shut, reach } from './world.js';
+import { ground, groundAt, roofHit, ceil, canSee, HALF, shut, reach, BOARDS } from './world.js';
 import * as A from './audio.js';
 const V = THREE.Vector3, t1 = new V(), t2 = new V(), R = Math.random;
 export const CORAL = new THREE.Color(2.6, .62, .22), MINT = new THREE.Color(.5, 2.4, 1.7), ICE = new THREE.Color(.10, .42, 1.25), AIM = new THREE.Color(.95, .05, .015), LOCK = new THREE.Color(2.4, .16, .03), STEEL = new THREE.Color(.13, .15, .17);
+const BRK = { pincer: .5, tender: .4, hook: .6, sluice: 1.6, brute: 5 }; // 每一下拆掉幾片木板
 const Z = new V(0, 0, 1), qt = new THREE.Quaternion(), sv = new V(), FREE = { lantern: 1, spotter: 1 };
 // 命中球：[x, y, z, 半徑, 傷害倍率, 弱點, 外殼]；外殼＝手腳等外露部分，只有沒打中本體時才算
 // s＝體型，keep＝離玩家最近幾公尺（不讓牠們貼到臉上）
@@ -69,7 +70,7 @@ export class Enemies {
   // 滾雷爆炸：不分敵我，會引爆旁邊的滾雷
   blast(c, far) {
     const G = this.G, P = G.p; c = c.clone(); G.fx.boom(c, 4.2, CORAL); A.play('boom', .9 * G.vol(c), .9, G.pan(c)); G.shake(.6 * G.vol(c)); const d = Math.hypot(P.pos.x - c.x, P.pos.y + .8 - c.y, P.pos.z - c.z); if (d < 4) G.hurt(27 * (1 - d / 4 * .55), c, '滾雷爆炸');
-    if (!far) G.later(.1, () => { for (const x of [...this.list]) { if (x.type === 'dredger') continue; const q = this.center(x, t2).distanceTo(c); if (q < 4.8) this.damage(x, 150 * (1 + (G.wave - 1) * .12) * (1 - q / 4.8 * .5), x.pos); } });
+    if (!far && G.place) G.board.blast(c, 4, 3); if (!far) G.later(.1, () => { for (const x of [...this.list]) { if (x.type === 'dredger') continue; const q = this.center(x, t2).distanceTo(c); if (q < 4.8) this.damage(x, 150 * (1 + (G.wave - 1) * .12) * (1 - q / 4.8 * .5), x.pos); } });
   }
   remove(e) { const i = this.list.indexOf(e); e.alive = false; if (i < 0) return; /* 只回收一次，否則兩隻會共用一個身體 */ this.list.splice(i, 1); this.G.scene.remove(e.m); this.pool[e.type].push(e.m); }
   clear() { while (this.list.length) this.remove(this.list[0]); this.shots.length = 0; this.im.count = this.bl.count = this.lk.count = this.sh.count = 0; }
@@ -88,7 +89,7 @@ export class Enemies {
       if (e.mark > 0) e.mark -= dt; if (e.blind > 0) { e.blind -= dt; if (R() < dt * 9) G.fx.spray(this.center(e, t1), 1, 1.6, '#fff6df', .07, null, 0, .4); }
       if (e.push) { const u = e.push, n = 3; u.t -= dt; for (let i = 0; i < n; i++) { const x = e.pos.x + u.x * dt / n, z = e.pos.z + u.z * dt / n; if (Math.max(Math.abs(x), Math.abs(z)) < HALF - .5 && (FREE[e.type] ? groundAt(x, z, e.pos.y, 60) < e.pos.y - .3 : ground(x, z) - e.pos.y < .6)) { e.pos.x = x; e.pos.z = z; } } const f = Math.exp(-dt * 4); u.x *= f; u.z *= f; if (u.t <= 0) e.push = null; }
       if (e.stun > 0 && e.type !== 'dredger') { e.stun -= dt; if (e.ice > 0) e.ice -= dt; e.wind = 0; if (e.T.inst) { e.act = ''; e.leap = 0; } e.cd = Math.max(e.cd, .5); if (FREE[e.type]) { e.v.multiplyScalar(Math.exp(-dt * 4)); const g = groundAt(e.pos.x, e.pos.z, e.pos.y, 0); if (e.pos.y > g + 1.1) e.pos.y -= dt * 1.3; } else this.settle(e, dt, 0); if (R() < dt * 14) G.fx.spray(this.center(e, t1), 1, e.ice > 0 ? 1 : 2.5, e.ice > 0 ? '#cdeef8' : MINT, .05, null, 4, .3); e.m.position.copy(e.pos); e.m.rotation.y = e.yaw; e.m.rotation.z = e.stun > 0 && !(e.ice > 0) ? Math.sin(e.t * 34) * .05 : 0; continue; }
-      if (e.calm) { if (!(e.m.visible = d < 46)) continue; this.calm(e, q); } else { G.mute = this.lu = !!lu; this[e.type](e, q, dx, dz, d, dy, eye); G.mute = this.lu = false; if (e.alive) GE?.block(e, q); }
+      if (e.calm) { if (!(e.m.visible = d < 46)) continue; this.calm(e, q); } else { G.mute = this.lu = !!lu; const x0 = e.pos.x, z0 = e.pos.z; this[e.type](e, q, dx, dz, d, dy, eye); G.mute = this.lu = false; if (BOARDS.length && e.alive && !e.T.inst && e.type !== 'dredger') { const b = shut(e.pos.x, e.pos.z); if (b && !shut(x0, z0) && e.pos.y < b.top + .3) { e.pos.x = x0; e.pos.z = z0; } } if (e.alive) GE?.block(e, q); }
       if (e.alive && e.T.keep && !e.asleep && Math.abs(dy) < 1.7) { const ex = e.pos.x - P.pos.x, ez = e.pos.z - P.pos.z, l = Math.hypot(ex, ez) || .01; if (l < e.T.keep) { const k = (e.T.keep - l) / l * Math.min(1, dt * 14); this.nudge(e, ex * k, ez * k); } }
       e.m.position.copy(e.pos); e.m.rotation.y = e.yaw;
     }
@@ -143,6 +144,8 @@ export class Enemies {
       if (e.calm || this.lu) t1.set(dx / d, 0, dz / d); else if (d < 3 && Math.abs(dy) < .8 && reach(e.pos, G.p.pos)) t1.set(dx / d, 0, dz / d); else if (!G.flowC.dir(e.pos.x, e.pos.z, t1)) t1.set(dx / d, 0, dz / d);
       if (d > 5) { const w = Math.sin(e.t * 1.7 + e.ph) * .45, c = Math.cos(w), s = Math.sin(w), x = t1.x * c - t1.z * s, z = t1.x * s + t1.z * c; if (Math.abs(ground(e.pos.x + x, e.pos.z + z) - e.pos.y) < .5) t1.set(x, 0, z); }
       if (e.T.inst) { const b = shut(e.pos.x + t1.x * .6, e.pos.z + t1.z * .6) || shut(e.pos.x + t1.x * .95, e.pos.z + t1.z * .95); if (b) { G.horde.atBoard(this, e, b, dt); return 0; } }
+      else if (BOARDS.length) { const b = shut(e.pos.x + t1.x * .6, e.pos.z + t1.z * .6) || shut(e.pos.x + t1.x * 1.1, e.pos.z + t1.z * 1.1); if (b) { // 機械拆門：滾雷直接引爆，其他的一下一下砸
+        this.turn(e, Math.atan2(b.x - e.pos.x, b.z - e.pos.z), dt * 7); if (e.type === 'roller') { if (!(e.wind > 0)) { e.wind = .62; e.bp = 0; G.fx.ring(e.pos.x, e.pos.z, 4, .62); } } else if ((e.brk = (e.brk ?? .5) - dt) <= 0) { e.brk = .95; e.lunge = .22; G.board.hit(b, BRK[e.type] || .5); } return 0; } }
       this.turn(e, Math.atan2(t1.x, t1.z), dt * 7); const here = ground(e.pos.x, e.pos.z), tall = (x, z) => ground(e.pos.x + x, e.pos.z + z) > here + 6 && here > -1; if (tall(t1.x * .55, t1.z * .55)) { if (!tall(0, Math.sign(t1.z || 1) * .55)) t1.set(0, 0, Math.sign(t1.z || 1)); else t1.set(Math.sign(t1.x || 1), 0, 0); if (tall(t1.x * .55, t1.z * .55)) t1.multiplyScalar(-1); }
       const nx = e.pos.x + t1.x * .55, nz = e.pos.z + t1.z * .55, g = Math.max(ground(nx, nz), here); if (e.calm && Math.abs(ground(nx, nz) - here) > .5) { e.goal = null; return 0; }
       if (g < 50 && g > e.pos.y + .5) { e.pos.y += dt * (e.T.climb || 4.6); e.vy = 0; return 1; } e.pos.x += t1.x * spd * dt; e.pos.z += t1.z * spd * dt; return 0;
@@ -175,7 +178,7 @@ export class Enemies {
   }
   // 望潮：停在甲板外，瞄準線先跟人、再鎖定，鎖定後離開線上就打不中
   spotter(e, dt, dx, dz, d, dy, eye) {
-    const G = this.G; e.a ??= Math.atan2(e.pos.z, e.pos.x); t1.set(Math.cos(e.a) * 36, 8.5 + Math.sin(e.t * .8 + e.ph) * .8, Math.sin(e.a) * 36).sub(e.pos); const far = t1.length(), sp = Math.min(e.T.spd * G.spdMul, far * 1.2); e.v.lerp(t1.multiplyScalar(sp / (far || 1)), Math.min(1, dt * 2)); if (!(e.wind > 0)) e.pos.addScaledVector(e.v, dt);
+    const G = this.G; e.a ??= Math.atan2(e.pos.z, e.pos.x); const nr = G.mp.near, rr = nr ? 32 : HALF + 4; t1.set((nr ? G.p.pos.x : 0) + Math.cos(e.a) * rr, (G.mp.fly || 8.5) + Math.sin(e.t * .8 + e.ph) * .8, (nr ? G.p.pos.z : 0) + Math.sin(e.a) * rr).sub(e.pos); const far = t1.length(), sp = Math.min(e.T.spd * G.spdMul, far * 1.2); e.v.lerp(t1.multiplyScalar(sp / (far || 1)), Math.min(1, dt * 2)); if (!(e.wind > 0)) e.pos.addScaledVector(e.v, dt);
     const tg = e.aim ||= eye.clone(), lock = e.wind > 0 && e.wind < .42; if (!lock) tg.lerp(e.blind > 0 ? t2.set(eye.x + Math.sin(e.t * 1.9) * 5, eye.y + 1.5, eye.z + Math.cos(e.t * 2.3) * 5) : eye, Math.min(1, dt * 5)); const ax = tg.x - e.pos.x, az = tg.z - e.pos.z; this.turn(e, Math.atan2(ax, az), dt * 5); const o = this.world(e, [0, -.12, .15], new V()); e.parts.gun.rotation.x = Math.atan2(o.y - tg.y, Math.hypot(ax, az)); e.m.rotation.z = -e.v.x * .01;
     for (const n of ['rotorL', 'rotorR']) e.parts[n].rotation.y += dt * 40;
     if (e.wind > 0) {
@@ -231,13 +234,16 @@ export class Enemies {
   }
   // 頭目繞著平台在海裡走：吐泥彈、掀起潮浪、放出螯工
   dredger(e, dt, dx, dz, d, dy, eye) {
-    const G = this.G, rage = e.hp < e.max * .5 ? 1 : 0; e.rise = Math.min(1, e.rise + dt * .3); e.ang += dt * .055 * (1 + rage * .6) * e.side * (e.wind > 0 ? .2 : 1);
-    const c = Math.cos(e.ang), s = Math.sin(e.ang), k = 41 / Math.max(.8, Math.max(Math.abs(c), Math.abs(s))); e.pos.set(c * k, -13 + 10.6 * (1 - (1 - e.rise) ** 2) + Math.sin(e.t * .9) * .2, s * k);
+    const G = this.G, rage = e.hp < e.max * .5 ? 1 : 0; e.rise = Math.min(1, e.rise + dt * .3); let go = 1;
+    if (G.mp.id !== 'deck' && e.rise >= 1) { // 有房子的地圖：被擋住就繞到最近的、看得到人的方位，看得到時走慢一點
+      if ((e.see = (e.see || 0) - dt) <= 0) { e.see = .7; const E = G.co?.on ? G.co.mates().filter(p => p.s !== 1 && p.pos).map(p => new V(p.pos.x, p.pos.y + 1.6, p.pos.z)) : [], at = a => { const c = Math.cos(a), s = Math.sin(a), k = (HALF + 7) / Math.max(.8, Math.max(Math.abs(c), Math.abs(s))); t2.set(c * k, 3.4, s * k); return canSee(eye, t2) || E.some(p => canSee(p, t2)); }; e.go = 1; if (at(e.ang)) e.go = .3; else for (let i = 1; i < 24; i++) { const q = i * .13, l = at(e.ang + q * e.side), r = !l && at(e.ang - q * e.side); if (l || r) { if (r) e.side = -e.side; e.go = 5; break; } } } go = e.go; }
+    if (go === 1 && HALF > 36) { const u = Math.atan2(G.p.pos.z, G.p.pos.x) - e.ang, v = Math.atan2(Math.sin(u), Math.cos(u)); if (Math.abs(v) > .7) e.side = Math.sign(v); } /* 大地圖：繞到人比較近的那一側 */ e.ang += dt * .055 * go * (1 + rage * .6) * e.side * (e.wind > 0 ? .2 : 1);
+    const c = Math.cos(e.ang), s = Math.sin(e.ang), k = (HALF + 9) / Math.max(.8, Math.max(Math.abs(c), Math.abs(s))); e.pos.set(c * k, -13 + 10.6 * (1 - (1 - e.rise) ** 2) + Math.sin(e.t * .9) * .2, s * k);
     this.turn(e, Math.atan2(dx, dz), dt * .9); const p = e.parts; p.wheel.rotation.x += dt * (e.wind > 0 ? 7 : 1.6); p.arm.rotation.x = Math.sin(e.t * .7) * .09; for (let i = 0; i < 4; i++) p['leg' + i].rotation.x = Math.sin(e.t * 1.5 + i * 1.7) * .08;
     p.core.position.y = (p.core.userData.y ??= p.core.position.y) - (e.wind > 0 ? .35 : 0);
     if (e.rise < 1) { if (R() < dt * 20) G.fx.spray(t1.set(e.pos.x + (R() - .5) * 10, G.water, e.pos.z + (R() - .5) * 10), 4, 7, '#ffe6d0', .14); return; }
-    if (e.wind > 0) { e.wind -= dt; e.sh -= dt; if (e.act === 0 && e.sh <= 0 && e.wind > .3) { e.sh = rage ? .2 : .28; const o = this.world(e, [0, 4.2, 3.4], new V()), T = 1.55, tx = Math.max(-31, Math.min(31, G.p.pos.x + G.p.vel.x * .7 + (R() - .5) * 9)), tz = Math.max(-31, Math.min(31, G.p.pos.z + G.p.vel.z * .7 + (R() - .5) * 9)), ty = ground(tx, tz, 0), gr = 16; this.shoot(o, new V((tx - o.x) / T, (ty - o.y) / T + gr * T / 2, (tz - o.z) / T), { boom: 3, dmg: 20, g: gr, r: .42 }); G.fx.ring(tx, tz, 3, T); A.play('thrust', .45, 1.6, G.pan(e.pos), .15); } return; }
+    if (e.wind > 0) { e.wind -= dt; e.sh -= dt; if (e.act === 0 && e.sh <= 0 && e.wind > .3) { e.sh = rage ? .2 : .28; const o = this.world(e, [0, 4.2, 3.4], new V()), T = 1.55, lm = HALF - 1, tx = Math.max(-lm, Math.min(lm, G.p.pos.x + G.p.vel.x * .7 + (R() - .5) * 9)), tz = Math.max(-lm, Math.min(lm, G.p.pos.z + G.p.vel.z * .7 + (R() - .5) * 9)), ty = ground(tx, tz, 0), gr = 16; this.shoot(o, new V((tx - o.x) / T, (ty - o.y) / T + gr * T / 2, (tz - o.z) / T), { boom: 3, dmg: 20, g: gr, r: .42 }); G.fx.ring(tx, tz, 3, T); A.play('thrust', .45, 1.6, G.pan(e.pos), .15); } return; }
     if (e.cd <= 0) { e.act = e.n++ % 3; e.cd = rage ? 4.4 : 6;
-      if (e.act === 0) { e.wind = 2.6; e.sh = .5; } else if (e.act === 1) { e.wind = 1.2; G.surge(e.pos); } else { e.wind = .8; for (let i = 0; i < 2 + rage; i++) G.edgeSpawn('pincer'); G.say('小滿', '牠把螯工往甲板上丟，注意腳邊！', 3); } }
+      if (e.act === 0) { e.wind = 2.6; e.sh = .5; } else if (e.act === 1) { e.wind = 1.2; G.surge(e.pos); } else { e.wind = .8; for (let i = 0; i < 2 + rage; i++) G.edgeSpawn('pincer'); G.say('小滿', `牠把螯工往${G.mp.at}丟，注意腳邊！`, 3); } }
   }
 }

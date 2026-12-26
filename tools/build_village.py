@@ -47,7 +47,7 @@ def vill():
     def wire(a, b, sag=.35, r=.012, n=7): A, B = g(*a), g(*b); d.tube('det', [A.lerp(B, t) - Vector((0, 0, sag*4*t*(1-t))) for t in np.linspace(0, 1, n)], r, 'black', 4)
     def sign(X, s, x, z, w, h, bg='red', fg='gold', out=.10): # 招牌：X 是牆面座標
         d.pre = X; d.box('det', (x, out, z), (w, .10, h), bg, b=.015); d.box('det', (x, out + .035, z), (w + .06, .05, h + .06), 'gun', b=.01); d.box('det', (x, out + .065, z), (w - .04, .02, h - .04), bg, b=.004); n = len(s); v = h > w; sz = min(h, w)*.70 if n > 1 else min(h, w)*.78
-        for i, c in enumerate(s): px, pz = (x, z + ((n-1)/2 - i)*h/n) if v else (x + ((n-1)/2 - i)*-w/n, z); d.text('det', c, min(sz, (h if v else w)/n*.86), fg, T((px, out + .078, pz), (H, 0, PI)))
+        for i, c in enumerate(s): px, pz = (x, z + ((n-1)/2 - i)*h/n) if v else (x + ((n-1)/2 - i)*-w/n, z); d.text('det', c, min(sz, (h if v else w)/n*.86), fg, Matrix(((1, 0, 0, px), (0, 0, 1, out + .078), (0, 1, 0, pz), (0, 0, 0, 1))))
         d.pre = Matrix()
 
     last = [0]
@@ -288,4 +288,5 @@ def plank(): # 木板貼圖：八條木板，年輪、節疤、接縫與釘孔�
     c = np.dstack([v*(.80 + hue), v*(.70 + hue*.3), v*(.60 - hue)]); dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1))*2.2, (np.roll(h, -1, 0) - np.roll(h, 1, 0))*2.2; nn = np.dstack([-dx, -dy, np.ones_like(h)]); nn /= np.linalg.norm(nn, axis=2, keepdims=True); ro = np.clip(.80 + grain*.03 - wide*.03, .5, 1); z = np.zeros_like(h)
     for nm, a, q in (('plank_d', c, 86), ('plank_n', nn*.5 + .5, 86), ('plank_r', np.dstack([np.ones_like(h), ro, z]), 78)): im = bpy.data.images.new(nm, S, S); im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(np.dstack([np.clip(a, 0, 1), np.ones_like(h)]).astype(np.float32).ravel()); im.filepath_raw = f'{TEX}/{nm}.jpg'; im.file_format = 'JPEG'; im.save(quality=q); print('IMG', nm, os.path.getsize(f'{TEX}/{nm}.jpg')//1024, 'KB')
 if os.environ.get('CNT'): bake_all = lambda *a, **b: None
-for w in WHAT.split(','): fresh(); globals()[w]()
+if __name__ == '__main__':
+    for w in WHAT.split(','): fresh(); globals()[w]()

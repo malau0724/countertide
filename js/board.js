@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import * as W from './world.js';
 import * as A from './audio.js';
-const NAIL = .55, COIN = 5, CAP = 100, ORD = [1, 3, 2, 0, 4], R = Math.random, r2 = v => Math.round(v * 5) / 5, WOOD = '#b08a5c';
+const NAIL = .55, MAXB = 40, COIN = 5, CAP = 100, ORD = [1, 3, 2, 0, 4], R = Math.random, r2 = v => Math.round(v * 5) / 5, WOOD = '#b08a5c';
 export function makeBoards(G, api) {
   const { P, big } = api, X = { near: null, made: 0 }, L = W.BOARDS, D = new THREE.Object3D(), t1 = new THREE.Vector3(); let im = null, acc = {}, sendT = 0, hold = 0, was = false, did = false, coin = 0, dirty = true, warnT = 0;
-  X.setup = (root, model, mat) => { model.updateMatrixWorld(true); let g; model.traverse(o => { if (o.isMesh) { g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); } }); im = new THREE.InstancedMesh(g, mat, 20 * W.PLANKS); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; root.add(im); };
+  X.setup = (root, model, mat) => { model.updateMatrixWorld(true); let g; model.traverse(o => { if (o.isMesh) { g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); } }); im = new THREE.InstancedMesh(g, mat, MAXB * W.PLANKS); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.count = 0; root.add(im); return im; };
+  X.use = q => { im = q || null; dirty = true; };
   // 每個開口的木板由下往上平均分布，各歪一點點
   const draw = () => { dirty = false; let n = 0; for (const b of L) { const w = b.b - b.a, h = Math.min(b.top, b.sill + 2.3) - b.sill; for (let i = 0; i < Math.ceil(b.hp - .01); i++) { const s = ORD[i], q = Math.sin((b.i * 5 + s) * 12.9) * .5, o = (s % 2 ? .05 : -.05) + q * .02; D.position.set(b.X ? b.x : b.x + o, b.y + b.sill + (s + .5) * h / 5, b.X ? b.z + o : b.z); D.rotation.set(0, b.X ? 0 : Math.PI / 2, q * .16, 'YXZ'); D.scale.set((w + .16) / 2.4, 1, 1.05); D.updateMatrix(); im.setMatrixAt(n++, D.matrix); } } im.count = n; im.instanceMatrix.needsUpdate = true; };
   const inside = (b, p, m = .4) => (b.X ? p.x > b.a - m && p.x < b.b + m && Math.abs(p.z - b.c) < .25 + m : p.z > b.a - m && p.z < b.b + m && Math.abs(p.x - b.c) < .25 + m) && p.y < b.y + 3.2;

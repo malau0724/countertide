@@ -81,7 +81,7 @@ export function makeArms(G, api) {
   X.clear = () => { guns.forEach(g => scene.remove(g.o)); guns.length = 0; };
   X.place = () => {
     if (!wave() || G.state !== 'play' || P.down) return false; if (X.tur < 1) { A.play('err', .5); big('沒有砲塔', '到換槍櫃用零件買'); return true; } let q = null;
-    for (const d of [2, 1.5, 1.1]) { const x = P.pos.x - Math.sin(P.yaw) * d, z = P.pos.z - Math.cos(P.yaw) * d, y = api.footH(x, z); if (Math.abs(y - P.pos.y) < .7) { q = new V(x, y, z); break; } } if (!q) { A.play('err', .5); big('這裡放不下', '找一塊平的地面'); return true; }
+    for (const d of [2, 1.5, 1.1, .8, .5, 0]) { const x = P.pos.x - Math.sin(P.yaw) * d, z = P.pos.z - Math.cos(P.yaw) * d, y = api.footH(x, z); if (Math.abs(y - P.pos.y) < .7) { q = new V(x, y, z); break; } } if (!q) { A.play('err', .5); big('這裡放不下', '找一塊平的地面'); return true; }
     X.tur--; X.turret(q, 1 + (G.wave - 1) * .14); G.co?.ev('u', +q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1)); return true;
   };
 

@@ -61,7 +61,7 @@ export function makeNight(G, api) {
   // ── 天色 ──
   const cDay = new THREE.Color('#ffd3a0'), cMoon = new THREE.Color('#8fb4ea'), hA = new THREE.Color('#bcd6e2'), hB = new THREE.Color('#5d7f9c'), gA = new THREE.Color('#7d7262'), gB = new THREE.Color('#252c30'), fA = new THREE.Color(.80, .78, .68), fB = new THREE.Color(.030, .044, .056), vA = new THREE.Color('#ffdcb0'), vB = new THREE.Color('#a9c4ea');
   N.sky = (n, s, r = .1, now) => { const e = N.env; e.tn = n; e.ts = s; e.r = r; if (now) { e.n = n; e.s = s; } };
-  let flT = 6, flash = 0, seen = -1;
+  let flT = 6, flash = 0, seen = -1, inn = 0; const ceil = W.ceil; // inn：鏡頭在屋頂下，不下雨
   N.lightning = (near = 0) => { flash = near ? 1.25 : .7 + R() * .4; A.thunder(near ? 1 : .35 + R() * .4, near ? .05 : .5 + R() * 1.6); };
   const weather = dt => {
     const e = N.env; e.n += clamp(e.tn - e.n, -e.r * dt, e.r * dt); e.s += clamp(e.ts - e.s, -e.r * dt, e.r * dt); const n = e.n, s = e.s; if (s > .3 && n > .5 && (flT -= dt) <= 0) { flT = 5 + R() * 14 * (1.3 - s); N.lightning(); }
@@ -69,7 +69,7 @@ export function makeNight(G, api) {
     E.nite.value = n; E.storm.value = s; E.wet.value = clamp(s * 1.7, 0, 1); E.amp.value = 1 + s * 1.5; const d = (1 - n) ** 1.6;
     sun.color.copy(cDay).lerp(cMoon, Math.min(1, n * 1.5)); sun.intensity = 5.2 * d + n * (1.35 - .55 * s) + fl * 7; hemi.color.copy(hA).lerp(hB, n); hemi.groundColor.copy(gA).lerp(gB, n); hemi.intensity = mix(1, .95, n) + fl * 1.4; scene.fog.color.copy(fA).lerp(fB, Math.min(1, n * 1.15)); scene.fog.color.r += fl * .05; scene.fog.color.g += fl * .07; scene.fog.color.b += fl * .11; scene.fog.density = .0019 + n * .0012 + s * .0011;
     vhemi.intensity = mix(.6, .34, n) + fl * .5; vs.color.copy(vA).lerp(vB, n); vs.intensity = 3.4 * d + n * .85 + fl * 3; renderer.toneMappingExposure = mix(.82, 1.16, n); const ni = n > .6; scene.environment = api.vscene.environment = ni ? api.envN : api.envD; scene.environmentIntensity = ni ? mix(2.2, 3.0, (n - .6) / .4) + fl * 4 : 1.05 * (1 - n * 1.35); api.vscene.environmentIntensity = ni ? 4.2 : .8 * (1 - n * 1.1); const b = api.bloom(); if (b) { b.threshold = mix(3.2, 1.35, n); b.strength = mix(.16, .30, n); }
-    rain.material.uniforms.k.value = s * (G.cfg.gfx ? 1 : .55); rain.material.uniforms.wd.value = s; rain.visible = s > .02 && !(G.raid?.inn > .5); A.ambience(clamp(s * 1.3, 0, 1), clamp(s, 0, 1));
+    rain.material.uniforms.k.value = s * (G.cfg.gfx ? 1 : .55); rain.material.uniforms.wd.value = s; N.wet = s > .02; A.ambience(clamp(s * 1.3, 0, 1), clamp(s, 0, 1));
   };
 
   // ── 船 ──
@@ -189,8 +189,8 @@ export function makeNight(G, api) {
   };
   N.fx = dt => { // 每格都跑：天色、船、燈、手電筒、標記
     weather(dt); if (ship.visible) moveShip(dt); if (N.on || N.menu) drive(dt); G.dyns.forEach((o, i) => { const r = N.on || N.menu ? (N.gen?.[i] || 0) / 8 : 0; if (r > 0) o.getObjectByName('fly').rotation.x += dt * 16 * r; });
-    if (torch.visible) { const k = N.on ? E.nite.value * (N.pl ? .35 : 1) : G.horde?.torch || G.raid?.torch || 0; torch.intensity = 420 * k; cam.getWorldDirection(t1); torch.position.copy(cam.position).addScaledVector(t1, .2); torch.position.y -= .15; torch.target.position.copy(cam.position).addScaledVector(t1, 10); if (N.on) { api.vscene.environmentIntensity += (N.pl ? 2.2 : 0); seen = -1; } }
-    if (G.raid) { G.raid.fx(dt); if (rain.visible) rain.material.uniforms.c.value.copy(cam.position); } marks(); };
+    if (torch.visible) { const k = N.on ? E.nite.value * (N.pl ? .35 : 1) : G.horde?.torch || G.raid?.torch || G.torch || 0; torch.intensity = 420 * k; cam.getWorldDirection(t1); torch.position.copy(cam.position).addScaledVector(t1, .2); torch.position.y -= .15; torch.target.position.copy(cam.position).addScaledVector(t1, 10); if (N.on) { api.vscene.environmentIntensity += (N.pl ? 2.2 : 0); seen = -1; } }
+    inn += ((ceil(cam.position.x, cam.position.z) > cam.position.y && ceil(cam.position.x, cam.position.z) < 90 ? 1 : 0) - inn) * Math.min(1, dt * 4); rain.visible = !!N.wet && inn < .5; if (G.raid) { G.raid.fx(dt); if (rain.visible) rain.material.uniforms.c.value.copy(cam.position); } marks(); };
   // 選單背景：暴風夜，燈塔慢慢掃過海面
   N.idle = () => { N.on = false; N.menu = true; clearSup(); lights(true); ship.visible = reef.visible = true; N.s = 2.75; N.sv = 2.75; N.drift = 0; N.gen = [8, 8, 8]; N.sky(.93, .55, .5, true); lamp.on = lamp.lit = true; lamp.out = 0; lamp.sweep = false; lamp.mode = 'ship'; S.open = false; drawSup(); logO.forEach((o, i) => { o.visible = logB[i].visible = false; }); };
   N.off = () => { N.on = N.menu = false; clearSup(); lights(false); ship.visible = reef.visible = lens.visible = cone.visible = false; lamp.on = false; lamp.k = 0; spot.intensity = 0; E.lamp.value.w = 0; N.sky(0, 0, 1, true); logO.forEach((o, i) => { o.visible = logB[i].visible = false; }); S.open = false; drawSup(); };
