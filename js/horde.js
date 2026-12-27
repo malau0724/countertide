@@ -13,6 +13,8 @@ const ZT = {
   runner: { name: '奔屍', hp: 38, spd: 1, r: .46, pts: 35, keep: 1.65, c: 1.15, climb: 4.2, ch: .5, sc: 18, vr: ['z_coat'] },
   bloater: { name: '脹屍', hp: 120, spd: 1, r: .62, pts: 60, keep: 1.75, c: 1.1, climb: 2.2, ch: 1, sc: 35, vr: ['z_bloat'], s: 1.06 },
   howler: { name: '嚎屍', hp: 110, spd: 1, r: .46, pts: 120, keep: 1.65, c: 1.2, climb: 3.6, ch: 1.5, sc: 60, vr: ['z_howl'], s: 1.08 },
+  spitter: { name: '嘔屍', hp: 62, spd: 1, r: .5, pts: 80, keep: 1.65, c: 1.15, climb: 2.8, ch: .9, sc: 40, vr: ['z_spit'], s: 1.05 },
+  climber: { name: '攀屍', hp: 58, spd: 1, r: .46, pts: 80, keep: 1.65, c: 1.1, climb: 7.5, ch: .9, sc: 40, vr: ['z_climb'], s: 1.02 },
   giant: { name: '沉鐘', hp: 1500, spd: 1, r: 1.0, pts: 1200, keep: 2.7, c: 1.2, climb: 3, ch: 6, sc: 420, vr: ['z_diver'], s: 1.62 } };
 for (const k in ZT) TYPE[k] = { inst: 1, s: SIZE, model: ZT[k].vr[0], hit: HIT, ...ZT[k] };
 // 沉鐘：頭盔與鉛衣擋子彈，正面圓窗與背後氣瓶是弱點
@@ -30,16 +32,16 @@ const CLOCK = w => { const m = (1140 + (w - 1) * 90) % 1440; return `${String(m 
 const TALK = [
   ['羅盤，聲納上有東西從海底走過來。是走，不是游。', '那是遠潮號的制服……三十年前沉在外海的那艘渡輪。打頭！打頭才有用！'],
   ['穿雨衣的會跑，還會撲。先打牠們。', '打斷腿的還會用爬的，小心腳邊。'],
-  ['肚子鼓起來的那種別讓牠靠近，會炸。在牠們自己人中間打爆最划算！'],
+  ['肚子鼓起來的那種別讓牠靠近，會炸。在牠們自己人中間打爆最划算！', '喉嚨發綠光的那個會從遠處吐東西。看到地上綠綠的就走開，別踩。'],
   ['長頭髮的那個在吸氣……牠一叫，整片海都會聽到。快打斷牠！'],
   ['有鐘聲，從水底傳來的。是潛水鐘，他們當年派下去救人的……正面圓窗和背後氣瓶打得穿！'],
-  ['名單上三百零七個人。羅盤，牠們好像都來了。'],
+  ['名單上三百零七個人。羅盤，牠們好像都來了。', '有東西貼著牆爬……是輪機組的人。別站在同一個地方，牠會跳過來！'],
   ['再撐一個多小時就天亮了。牠們怕光，我看得出來。'],
   ['東邊開始發白了！最後一批，有兩個潛水鐘。撐住！']];
 
 export function makeHorde(G, api) {
   const { P, $, big, scene, cam, TOUCH } = api, SY = () => api.sys(), NT = () => api.night();
-  const H = G.horde = { on: false, ready: false, torch: 0, slow: 1, marks: [], total: 0, left: 0, rage: 0 }; let plan = [], ph = null, corpses = [], sets = {}, att = 0, moanT = 0, tipd = {}, tex, data, warmOn = false, near_ = 1;
+  const H = G.horde = { on: false, ready: false, torch: 0, slow: 1, marks: [], total: 0, left: 0, rage: 0 }; let puds = [], campP = null, plan = [], ph = null, corpses = [], sets = {}, att = 0, moanT = 0, tipd = {}, tex, data, warmOn = false, near_ = 1;
 
   // ── 模型 ──
   H.load = async bar => {
@@ -65,8 +67,8 @@ export function makeHorde(G, api) {
   const TINT = [[1, 1, 1], [1.5, .72, .62], [.72, 1.05, .74], [1.25, 1.12, .85], [.62, .70, 1.0], [.55, .55, .58]];
   H.init = e => { e.A = new Float32Array(NB * 3); H.skin(e); };
   // 連線時外觀由編號決定，每個人看到的同一隻才會長一樣
-  H.skin = e => { let q = (e.id + 1) * 48271 % 2147483647; const R = G.co?.on ? () => (q = q * 48271 % 2147483647) / 2147483647 : Math.random, T = e.T; e.kc = false; e.bz = 0; e.owl = 0; e.vr = T.vr[R() * T.vr.length | 0]; e.tint = T === TYPE.runner ? (R() < .6 ? TINT[0] : TINT[R() < .5 ? 1 : 4]) : T === TYPE.giant ? TINT[0] : TINT[R() * TINT.length | 0]; e.sd = [R() - .5, R() - .5, R() - .5, R()]; e.s = T.s * (T === TYPE.giant ? 1 : .95 + R() * .11); e.w = R() * 6; e.sp = 0; e.hit = HIT_(T); e.cy = T.c; e.lx = e.pos.x; e.lz = e.pos.z; e.hide = 0; e.leg = 0; e.crawl = false; e.stag = 0; e.dead = -1; e.act = ''; e.leap = 0; e.climbs = 0; e.pop = 0;
-    const w = G.wave; e.v0 = e.type === 'runner' ? 6.0 + R() * .8 : e.type === 'bloater' ? 2.1 : e.type === 'howler' ? 4.4 : e.type === 'giant' ? 2.7 : R() < .15 + w * .065 + (G.co?.on ? .07 * (G.co.count() - 1) : 0) ? 3.9 + R() * 1.1 : 2.0 + R() * .9; e.cd = .3 + R() * .5; };
+  H.skin = e => { let q = (e.id + 1) * 48271 % 2147483647; const R = G.co?.on ? () => (q = q * 48271 % 2147483647) / 2147483647 : Math.random, T = e.T; e.kc = false; e.bz = 0; e.owl = 0; e.vr = T.vr[R() * T.vr.length | 0]; e.tint = T === TYPE.runner ? (R() < .6 ? TINT[0] : TINT[R() < .5 ? 1 : 4]) : T === TYPE.giant ? TINT[0] : TINT[R() * TINT.length | 0]; e.sd = [R() - .5, R() - .5, R() - .5, R()]; e.s = T.s * (T === TYPE.giant ? 1 : .95 + R() * .11); e.w = R() * 6; e.sp = 0; e.py = -.02; e.pz = 0; /* 一出生就被冰住時不會算姿勢，這兩個要先有值 */ e.hit = HIT_(T); e.cy = T.c; e.lx = e.pos.x; e.lz = e.pos.z; e.hide = 0; e.leg = 0; e.crawl = false; e.stag = 0; e.dead = -1; e.act = ''; e.leap = 0; e.climbs = 0; e.pop = 0;
+    const w = G.wave; e.v0 = e.type === 'runner' ? 6.0 + R() * .8 : e.type === 'bloater' ? 2.1 : e.type === 'howler' ? 4.4 : e.type === 'spitter' ? 3.0 + R() * .4 : e.type === 'climber' ? 5.0 + R() * .5 : e.type === 'giant' ? 2.7 : R() < .15 + w * .065 + (G.co?.on ? .07 * (G.co.count() - 1) : 0) ? 3.9 + R() * 1.1 : 2.0 + R() * .9; e.cd = .3 + R() * .5; };
   const HIT_ = T => T.hit.map(h => h.slice());
 
   // ── 動作：先算目標角度，再平滑過去 ──
@@ -85,10 +87,13 @@ export function makeHorde(G, api) {
       set3(PEL, .04, s * .13 * m, s * .05 * m + sd[1] * .06); set3(CHE, .20 + sd[0] * .16 + run * .24, -s * .22 * m, sd[2] * .22 + c * .06 * m); set3(HEAD, -.16 - run * .24 + Math.sin(tt * 1.7) * .08, Math.sin(tt * .9) * .22, sd[1] * .75 + Math.sin(tt * 2.3) * .06); set3(JAW, .12 + .10 * Math.sin(tt * 3.1) + run * .25);
       const near = e.dp < 7, re = big_ ? 2 : sd[3] < .35 || near ? 0 : sd[3] < .7 ? 1 : 2; if (run > .5 && !near) { set3(UAL, -.55 + s * 1.0, 0, .30); set3(UAR, -.55 - s * 1.0, 0, -.30); set3(LAL, -1.0 - s * .3); set3(LAR, -1.0 + s * .3); }
       else { const L = [-1.28 + Math.sin(tt * 2.1) * .12, 0, D - .15, -.38], O = [.10 + s * .28 * m, 0, D - .06, -.28], a = re === 0 || re === 1 ? L : O, b = re === 0 ? L : O; set3(UAL, a[0] + sd[0] * .3, 0, a[2]); set3(LAL, a[3]); set3(UAR, b[0] - sd[2] * .3, 0, -b[2]); set3(LAR, b[3]); }
+      if (e.type === 'climber') { py -= .13; set3(CHE, .72 + run * .15, -s * .25 * m, c * .06 * m); set3(HEAD, -.72, Math.sin(tt * 1.3) * .3, sd[1] * .4); set3(UAL, -.75 + s * .75 * m, 0, .22); set3(UAR, -.75 - s * .75 * m, 0, -.22); set3(LAL, -.35 - s * .2 * m); set3(LAR, -.35 + s * .2 * m); TG[THL * 3] -= .35; TG[THR * 3] -= .35; TG[SHL * 3] += .5; TG[SHR * 3] += .5; }
       if (big_) { set3(UAL, -.35 + s * .3 * m, 0, .30); set3(LAL, -.6); set3(UAR, .18 - s * .10 * m, 0, -.22); set3(LAR, -.12); set3(CHE, .16, -s * .10 * m, c * .05 * m); set3(HEAD, -.06, Math.sin(tt * .6) * .15, 0); }
     }
     if (e.dead < 0 && !e.crawl) {
       if (e.act === 'dash' || e.leap > 0) { set3(CHE, .75); set3(HEAD, -.55); set3(JAW, .55); set3(UAL, -2.0, 0, .2); set3(UAR, -2.0, 0, -.2); set3(LAL, -.3); set3(LAR, -.3); k = 20; if (e.leap > 0) { set3(THL, .5); set3(THR, .2); set3(SHL, .7); set3(SHR, .9); } }
+      else if (e.act === 'crouch' && e.type === 'climber') { py = -.36; set3(CHE, 1.0); set3(HEAD, -1.0); set3(JAW, .6); set3(THL, -1.35, 0, .25); set3(THR, -1.35, 0, -.25); set3(SHL, 1.75); set3(SHR, 1.75); set3(UAL, -.6, 0, .35); set3(UAR, -.6, 0, -.35); set3(LAL, -.2); set3(LAR, -.2); k = 18; }
+      else if (e.act === 'spit') { const u = e.wind > .22; set3(CHE, u ? -.40 + Math.sin(tt * 30) * .04 : .55); set3(HEAD, u ? -.45 : .1); set3(JAW, u ? .35 : .85); set3(UAL, -.35, 0, -.45); set3(UAR, -.35, 0, .45); set3(LAL, -.7); set3(LAR, -.7); k = u ? 12 : 30; }
       else if (e.act === 'scream') { const q = Math.sin(tt * 37) * .05; set3(CHE, -.42 + q); set3(HEAD, -.52 + q); set3(JAW, .62); set3(UAL, -.2, 0, -.65 + q); set3(UAR, -.2, 0, .65 - q); set3(LAL, -.5); set3(LAR, -.5); }
       else if (e.act === 'roar') { set3(CHE, -.22); set3(UAR, -2.7, 0, -.2); set3(LAR, -.3); set3(HEAD, -.25); }
       else if (e.wind > 0) { const a = big_ ? -2.95 : -2.25; if (!big_) { set3(UAL, a, 0, .25); set3(LAL, -.65); } set3(UAR, a - sd[0] * .4, 0, -.25); set3(LAR, -.65); set3(CHE, -.16, .1); set3(HEAD, -.3); set3(JAW, .5); k = 18; if (e.type === 'bloater') { set3(UAL, -.5, 0, -.6); set3(UAR, -.5, 0, .6); set3(CHE, -.3); } }
@@ -175,6 +180,33 @@ export function makeHorde(G, api) {
     if (!e.crawl && d < 20 && d > 3 && e.los && e.cd <= 0 && e.climbs <= 0) { e.act = 'scream'; e.wind = 2.5; e.sc = 0; A.howl(G.vol(e.pos) * 1.1, G.pan(e.pos)); big('嚎屍吸氣了', '打牠，打斷嚎叫'); return; }
     if (e.los && d < 13 && d > 3 && !e.crawl) { this.turn(e, Math.atan2(dx, dz), dt * 5); const s = e.T.r * dt * 2.4 * e.side, nx = e.pos.x + dz / d * s, nz = e.pos.z - dx / d * s; if (Math.abs(W.ground(nx, nz) - e.pos.y) < .5) { e.pos.x = nx; e.pos.z = nz; } fin(this, e, dt, 0); return; } fin(this, e, dt, base(this, e, dt, dx, dz, d, dy, 10));
   };
+  // 嘔屍：站在遠處拋酸水，落地留下一灘，踩著會扣血、走不快
+  Z.spitter = function (e, dt, dx, dz, d, dy, eye) {
+    if (stagger(this, e, dt)) { e.act = ''; return; } if ((e.see = (e.see || 0) - dt) <= 0) { e.see = .3; e.los = W.canSee(t1.set(e.pos.x, e.pos.y + 1.6, e.pos.z), eye); }
+    if (e.act === 'spit') { e.wind -= dt; this.turn(e, Math.atan2(dx, dz), dt * 6); drool(this, e, dt);
+      if (e.wind <= 0) { e.act = ''; e.wind = 0; e.lunge = 0; e.cd = (H.camp > 9 ? 2.6 : 4) + R(); const p = this.world(e, [0, 1.58, .22], new V()), l = this.lu ? 0 : .45, T = clamp(d / 13, .75, 1.5), g = 12, v = new V((dx + P.vel.x * l + (R() - .5) * 1.6) / T, 0, (dz + P.vel.z * l + (R() - .5) * 1.6) / T); v.y = (e.pos.y + dy + .1 - p.y) / T + g * T / 2; this.shoot(p, v, { r: .15, dmg: 9, g, boom: 1.6, by: '嘔屍' }); A.splat(.8 * G.vol(p), G.pan(p)); G.fx.spray(p, 10, 4, ACID, .08); }
+      fin(this, e, dt, 0); return; }
+    if (!e.crawl && e.los && d > 5.5 && d < 20 && e.cd <= 0 && e.climbs <= 0 && !e.bw) { e.act = 'spit'; e.wind = .95; retch(e); return; }
+    if (!e.crawl && e.los && d > 5.5 && d < 14) { this.turn(e, Math.atan2(dx, dz), dt * 5); const s = 1.5 * dt * e.side, nx = e.pos.x + dz / d * s, nz = e.pos.z - dx / d * s; if (Math.abs(W.ground(nx, nz) - e.pos.y) < .5) { e.pos.x = nx; e.pos.z = nz; } else e.side *= -1; fin(this, e, dt, 0); return; }
+    fin(this, e, dt, base(this, e, dt, dx, dz, d, dy, 9));
+  };
+  const ACID = '#a8e03c', retch = e => { A.moan(1 * G.vol(e.pos), G.pan(e.pos), .55, .8); }, drool = (E, e, dt) => { if (R() < dt * 22) G.fx.spray(E.world(e, [0, 1.5, .2], t1), 1, 1.4, ACID, .06, null, 9, .5); };
+  // 攀屍：不繞路，牆直接爬過去；看得到人就蹲下來，跳過障礙撲到面前
+  Z.climber = function (e, dt, dx, dz, d, dy, eye) {
+    if (e.leap > 0) { e.leap -= dt; const nx = e.pos.x + e.lv[0] * dt, nz = e.pos.z + e.lv[1] * dt, g = W.ground(nx, nz); const lb = W.shut(nx, nz); if (lb) { G.board.hit(lb, .4); e.leap = 0; } else if (Math.max(Math.abs(nx), Math.abs(nz)) < W.HALF - .5 && (g < e.pos.y + .35 || g < 50 && g - e.pos.y < .9)) { e.pos.x = nx; e.pos.z = nz; } else e.leap = 0;
+      if (d < 1.7 && Math.abs(dy) < 1.5 && W.reach(e.pos, P.pos)) { e.leap = 0; e.lunge = .24; e.cd = H.camp > 9 ? 3 : 4.5; G.hurt(13, e.pos, '攀屍撲擊'); if (!this.lu) { P.vel.x += dx / d * 5; P.vel.z += dz / d * 5; } } if (!(e.leap > 0)) { fin(this, e, dt, 0); return; } const f = W.ground(e.pos.x, e.pos.z, 0); e.climbs = 0; e.vy -= 20 * dt; e.pos.y = Math.max(f, e.pos.y + e.vy * dt); if (e.pos.y <= f + .01 && e.vy < 0) { e.leap = 0; e.vy = 0; } return; }
+    if (stagger(this, e, dt)) { e.act = ''; return; } if ((e.see = (e.see || 0) - dt) <= 0) { e.see = .25; e.los = W.canSee(t1.set(e.pos.x, e.pos.y + 1.3, e.pos.z), eye); }
+    if (e.act === 'crouch') { e.wind -= dt; this.turn(e, Math.atan2(dx, dz), dt * 10); fin(this, e, dt, 0); if (e.wind <= 0) { e.act = ''; e.wind = 0; const T = clamp(d / 10, .6, 1.05), k = Math.max(0, d - .9) / d / T; e.lt = e.leap = T + .25; e.lv = [dx * k, dz * k]; e.vy = Math.max(2.5, dy / T + 10 * T); e.pos.y += .06; e.cd = 3.6; A.moan(.9 * G.vol(e.pos), G.pan(e.pos), 2.2, .35); } return; }
+    if (!e.crawl && e.los && d > 3.6 && d < 11 && dy < 6 && e.cd <= 0 && e.climbs <= 0 && !e.bw) { e.act = 'crouch'; e.wind = .55; A.moan(.9 * G.vol(e.pos), G.pan(e.pos), 1.7, .5); return; }
+    // 直線走；卡住（一秒沒有靠近）就改走一般的路三秒
+    if ((e.pt = (e.pt ?? 1) - dt) <= 0) { e.pt = 1; const q = Math.hypot(d, dy); if (!(e.flow > 0) && q > (e.pd ?? 99) - .5) e.flow = 3; e.pd = q; } e.flow = (e.flow || 0) - dt; e.over = !(e.flow > 0) && !e.crawl;
+    fin(this, e, dt, base(this, e, dt, dx, dz, d, dy, 9, .4));
+  };
+  // 酸水灘
+  const pudG = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), pudT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); for (let i = 0; i < 26; i++) { const a = R() * 6.3, l = R() * 40, r = 8 + R() * 18, q = x.createRadialGradient(64 + Math.cos(a) * l, 64 + Math.sin(a) * l, 0, 64 + Math.cos(a) * l, 64 + Math.sin(a) * l, r); q.addColorStop(0, 'rgba(255,255,255,.55)'); q.addColorStop(.7, 'rgba(255,255,255,.4)'); q.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); })(), pool = [];
+  H.puddle = p => { const y = W.ground(p.x, p.z, -9); if (y < G.water || y > 40) return; if (puds.length > 9) drain(0); const m = pool.pop() || new THREE.Mesh(pudG, new THREE.MeshBasicMaterial({ map: pudT, color: '#86b52e', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.set(p.x, y + .03, p.z); m.rotation.y = R() * 6; m.visible = true; scene.add(m); puds.push({ m, p: m.position, t: 5, r: 1.75 }); };
+  const drain = i => { const q = puds.splice(i, 1)[0]; scene.remove(q.m); pool.push(q.m); }; H.puds = () => puds; let acidT = 0;
+  const pools = dt => { let on = false; for (let i = puds.length - 1; i >= 0; i--) { const q = puds[i]; if ((q.t -= dt) <= 0) { drain(i); continue; } q.m.scale.setScalar(q.r * Math.min(1, (5 - q.t) * 5 + .3)); q.m.material.opacity = Math.min(.62, q.t); if (R() < dt * 5) G.fx.spray(t1.set(q.p.x + (R() - .5) * 2, q.p.y + .05, q.p.z + (R() - .5) * 2), 1, 1, ACID, .05); if (!P.down && Math.abs(P.pos.y - q.p.y) < .6 && Math.hypot(P.pos.x - q.p.x, P.pos.z - q.p.z) < q.r) on = true; } acidT -= dt; if (on) { H.slow = Math.min(H.slow, .62); if (acidT <= 0) { acidT = .5; G.hurt(3, null, '嘔屍的酸水'); } } };
   Z.giant = function (e, dt, dx, dz, d, dy) {
     if (bash(this, e, dt)) { e.lunge = Math.max(0, (e.lunge || 0) - dt); fin(this, e, dt, 0); return; } e.lunge = Math.max(0, (e.lunge || 0) - dt); const st = Math.floor(e.w / Math.PI); if (e.sp > .8 && st !== e.stp) { e.stp = st; A.play('hit2', .7 * G.vol(e.pos), .42, G.pan(e.pos)); if (d < 16) G.shake(.13); }
     if (e.act === 'roar') { e.wind -= dt; this.turn(e, Math.atan2(dx, dz), dt * 5); if (R() < dt * 20) G.fx.spray(this.world(e, [0, 1.65, .16], t1), 1, 2, CORAL, .08); if (e.wind <= 0) { e.act = 'dash'; e.wind = 0; e.dt = 1.15; e.ld = [Math.sin(e.yaw), Math.cos(e.yaw)]; e.done = 0; A.play('thrust', .9, .6, G.pan(e.pos), .4); } fin(this, e, dt, 0); return; }
@@ -193,15 +225,15 @@ export function makeHorde(G, api) {
   const put = (t, side, spread) => { const [x, z, y] = G.entry(side, side ? spread : 58, side ? H.off_ : 0, 11), e = G.en.spawn(t, x, z, y); G.fx.spray(t1.set(x, Math.max(G.water, y + (G.mp.near ? 1.9 : .6)), z), 6, 4, '#bfe4dc', .09); return e; };
   const seen = (k, a, b) => { if (tipd[k]) return; tipd[k] = 1; big(a, b); };
   H.arrive = t => { if (intro[t]) seen(t, ...intro[t]); if (t === 'giant') { A.bell(3); G.shake(.3); } };
-  const intro = { runner: ['奔屍', '會跑、會撲，優先打'], bloater: ['脹屍', '靠近會炸，在屍群裡打爆牠'], howler: ['嚎屍', '嚎叫會引來更多，快打斷'], giant: ['沉鐘上岸了', '打正面圓窗，或繞到背後打氣瓶'] };
+  const intro = { spitter: ['嘔屍', '在遠處吐酸水，別踩地上綠色那灘'], climber: ['攀屍', '會爬牆、會跳過障礙，別站在同一處'], runner: ['奔屍', '會跑、會撲，優先打'], bloater: ['脹屍', '靠近會炸，在屍群裡打爆牠'], howler: ['嚎屍', '嚎叫會引來更多，快打斷'], giant: ['沉鐘上岸了', '打正面圓窗，或繞到背後打氣瓶'] };
   H.build = w => { // 每波的安排：散步、湧入、散步、湧入……
     const m = MANY[nx()], df = [.8, 1, 1.12][G.cfg.diff] * m * G.wk.num, sN = w < 2 ? 1 : w < 5 ? 2 : 3, sz = Math.round((11 + Math.min(w, 14) * 2.6) * df), tr = Math.round((10 + w * 2.6) * df / sN), L = [], sp = [];
-    for (let i = 0; i < (w < 3 ? 0 : Math.round((1 + (w - 3 >> 1)) * m)); i++) sp.push('bloater'); for (let i = 0; i < (w < 4 ? 0 : 1 + (w > 6 ? 1 : 0) + (nx() > 1 ? 1 : 0)); i++) sp.push('howler'); const g = w === 5 ? 1 : w === LAST ? 2 : w > LAST && w % 2 ? 1 + (w > 11 ? 1 : 0) : 0; let last = -1;
-    for (let i = 0; i < sN; i++) { const S = G.sides(); let s; do s = R() * S.length | 0; while (s === last && S.length > 1); last = s; L.push({ k: 't', n: tr, sp: [] }, { k: 's', n: sz, side: S[s], sp: [] }); } sp.forEach((t, i) => L[(i * 2 + 1) % L.length].sp.push(t)); if (g) { L[L.length - 1].sp.push('giant'); if (g > 1) L[1].sp.push('giant'); } H.total = L.reduce((a, p) => a + p.n + p.sp.length, 0); return L; };
+    for (let i = 0; i < (w < 3 ? 0 : Math.round((1 + (w - 3 >> 1)) * m)); i++) sp.push('bloater'); for (let i = 0; i < (w < 4 ? 0 : 1 + (w > 6 ? 1 : 0) + (nx() > 1 ? 1 : 0)); i++) sp.push('howler'); for (let i = 0; i < (w < 3 ? 0 : Math.round((w < 5 ? 1 : w < 8 ? 2 : 3) * m)); i++) sp.push('spitter'); for (let i = 0; i < (w < 6 ? 0 : Math.round((w < 8 ? 2 : 3) * m)); i++) sp.push('climber'); const g = w === 5 ? 1 : w === LAST ? 2 : w > LAST && w % 2 ? 1 + (w > 11 ? 1 : 0) : 0; let last = -1;
+    for (let i = 0; i < sN; i++) { const S = G.sides(); let s; do s = R() * S.length | 0; while (s === last && S.length > 1); last = s; L.push({ k: 't', n: tr, sp: [] }, { k: 's', n: sz, side: S[s], sp: [] }); } sp.forEach((t, i) => L[(i * 2 + 1) % L.length].sp.push(t)); { const x = sp.filter(t => t === 'spitter' || t === 'climber').length; for (let i = 0; i < x * 2; i++) { const q = L[(i * 2 + 1) % L.length]; if (q.n > 6) q.n--; } } /* 多了難纏的，一般的就少一點 */ if (g) { L[L.length - 1].sp.push('giant'); if (g > 1) L[1].sp.push('giant'); } H.total = L.reduce((a, p) => a + p.n + p.sp.length, 0); return L; };
   H.left_ = () => plan.reduce((a, p) => a + p.n + p.sp.length, 0) + (ph ? ph.n + ph.sp.length : 0) + alive();
   // 房主換人時，把剩下的份量重新排成三批
-  H.queue = () => { const L = ph ? [ph, ...plan] : plan, c = t => L.reduce((a, p) => a + p.sp.filter(x => x === t).length, 0); return [L.reduce((a, p) => a + p.n, 0), c('bloater'), c('howler'), c('giant')]; };
-  H.restore = q => { const n = Math.max(0, +q[0] || 0), sp = [['bloater', q[1]], ['howler', q[2]], ['giant', q[3]]].flatMap(([t, c]) => Array(Math.min(20, Math.max(0, +c || 0))).fill(t)); plan = []; ph = null; if (!n && !sp.length) return; for (let i = 0; i < 3; i++) plan.push({ k: 's', n: i < 2 ? Math.floor(n / 3) : n - 2 * Math.floor(n / 3), side: pickS(), sp: sp.filter((_, j) => j % 3 === i) }); };
+  H.queue = () => { const L = ph ? [ph, ...plan] : plan, c = t => L.reduce((a, p) => a + p.sp.filter(x => x === t).length, 0); return [L.reduce((a, p) => a + p.n, 0), c('bloater'), c('howler'), c('giant'), c('spitter'), c('climber')]; };
+  H.restore = q => { const n = Math.max(0, +q[0] || 0), sp = [['bloater', q[1]], ['howler', q[2]], ['giant', q[3]], ['spitter', q[4]], ['climber', q[5]]].flatMap(([t, c]) => Array(Math.min(20, Math.max(0, +c || 0))).fill(t)); plan = []; ph = null; if (!n && !sp.length) return; for (let i = 0; i < 3; i++) plan.push({ k: 's', n: i < 2 ? Math.floor(n / 3) : n - 2 * Math.floor(n / 3), side: pickS(), sp: sp.filter((_, j) => j % 3 === i) }); };
   // 連線事件：z 雷擊、l 嚎叫、m 屍潮方向、i 嚎叫被打斷
   H.event = (k, a, b, c) => { if (k === 'z') H.strike(true); else if (k === 'l') { const e = { pos: { x: clamp(+a || 0, -W.HALF - 8, W.HALF + 8), z: clamp(+b || 0, -W.HALF - 8, W.HALF + 8) } }; H.call(e, true); } else if (k === 'm') wave_(G.sides()[clamp(a | 0, 0, G.sides().length - 1)], clamp(+b || 0, -12, 12), !!c); else if (k === 'i') big('嚎叫被打斷'); };
   H.call = (e, far) => { H.rage = 8; big('嚎叫引來了更多', '牠們會狂奔 8 秒'); G.shake(.3); if (co() && !far) G.co.ev('l', Math.round(e.pos.x), Math.round(e.pos.z)); if (co() && !G.co.host) return; const n = Math.round((7 + Math.min(8, G.wave)) * (1 + nx() * .4)), s = G.sides().reduce((b, q) => q[1] * e.pos.x + q[2] * e.pos.z > b[1] * e.pos.x + b[2] * e.pos.z ? q : b); H.total += n; plan.unshift({ k: 's', n, side: s, sp: [], fast: 1 }); if (ph) plan.splice(1, 0, ph); ph = null; };
@@ -214,24 +246,24 @@ export function makeHorde(G, api) {
   };
 
   // ── 一波的開始與結束 ──
-  H.begin = bd => { G_ = G; G.board.reset(bd); H.on = true; H.dirty = true; tipd = {}; plan = []; ph = null; corpses = []; H.marks = []; H.rage = 0; NT().lights(true); const s = SKY[Math.min(LAST - 1, G.wave)]; NT().sky(s[0], s[1], .05, true); H.next(); };
-  H.off = () => { if (H.on || corpses.length) H.dirty = true; H.on = false; H.torch = 0; H.slow = 1; plan = []; ph = null; corpses = []; H.marks = []; };
+  H.begin = bd => { G_ = G; G.board.reset(bd); H.on = true; H.dirty = true; H.camp = 0; campP = null; while (puds.length) drain(0); tipd = {}; plan = []; ph = null; corpses = []; H.marks = []; H.rage = 0; NT().lights(true); const s = SKY[Math.min(LAST - 1, G.wave)]; NT().sky(s[0], s[1], .05, true); H.next(); };
+  H.off = () => { if (H.on || corpses.length) H.dirty = true; H.on = false; while (puds.length) drain(0); H.torch = 0; H.slow = 1; plan = []; ph = null; corpses = []; H.marks = []; };
   H.next = () => {
     G.goal.wave(); G.wave++; const w = G.wave; G.state = 'play'; G.board.wave(); api.show(null); api.save(); plan = H.build(w); ph = null; H.rage = 0; const s = SKY[w > LAST ? 2 + w % 4 : w - 1]; NT().sky(s[0], s[1], .03); G.pumps.forEach(p => { p.used = false; }); SY().prep = w === 1 ? 0 : 20; if (SY().prep) big('整備 20 秒', G.place ? `${CLOCK(w)}，去強化、補木板` : `${CLOCK(w)}，去強化或換槍`); else big(G.mp.name || '屍潮', '撐過八波，天就亮了'); if (w === 1 && G.place) G.later(4.5, () => { if (H.on && G.wave === 1) G.say('小滿', '門窗旁邊有木板，靠近按住使用鍵就能釘上。牠們要花時間才打得破，您可以從縫隙開槍。', 8); }); SY().salvage(); A.play('ok', .6);
     (TALK[w - 1] || ['太陽下山，牠們又來了。羅盤，看你能撐多久。']).forEach((l, i) => G.later(2.5 + i * 8, () => { if (G.wave === w && G.state === 'play' && H.on) G.say('小滿', l, 7); }));
   };
   H.go = () => { big(`第 ${G.wave} 波`, G.wave === LAST ? '天亮前的最後一波' : CLOCK(G.wave)); };
   // 隊友那邊的殭屍：動作代號換回姿勢；大範圍的攻擊照樣打得到我
-  H.net = (e, a, ACT) => { const t = ACT[a & 7] || '', was = e.act; if (a & 8 && !e.crawl) cripple(e); if (a & 16) e.stag = Math.max(e.stag, .15); if (t === 'leap') { e.act = ''; e.leap = .2; return; } if (t === was) return; e.act = t; if (t === 'scream') { A.howl(G.vol(e.pos) * 1.1, G.pan(e.pos)); big('嚎屍吸氣了', '打牠，打斷嚎叫'); } else if (t === 'roar') { A.bell(1); e.done = 0; } else if (t === 'swell') A.moan(.9 * G.vol(e.pos), G.pan(e.pos), .7, .8); else if (t === 'dash') { e.done = 0; A.play('thrust', .9 * G.vol(e.pos), .6, G.pan(e.pos), .4); } };
+  H.net = (e, a, ACT) => { const t = ACT[a & 7] || '', was = e.act; if (a & 8 && !e.crawl) cripple(e); if (a & 16) e.stag = Math.max(e.stag, .15); if (t === 'leap') { e.act = ''; e.leap = .2; return; } if (t === was) return; e.act = t; if (t === 'scream') { A.howl(G.vol(e.pos) * 1.1, G.pan(e.pos)); big('嚎屍吸氣了', '打牠，打斷嚎叫'); } else if (t === 'roar') { A.bell(1); e.done = 0; } else if (t === 'swell') A.moan(.9 * G.vol(e.pos), G.pan(e.pos), .7, .8); else if (t === 'spit') retch(e); else if (t === 'crouch' && e.type === 'climber') A.moan(.9 * G.vol(e.pos), G.pan(e.pos), 1.7, .5); else if (t === 'dash') { e.done = 0; A.play('thrust', .9 * G.vol(e.pos), .6, G.pan(e.pos), .4); } };
   H.puppet = (e, dt, fired) => {
     e.stag = Math.max(0, e.stag - dt); e.leap = Math.max(0, e.leap - dt); const vy = (e.pos.y - (e.ly ?? e.pos.y)) / Math.max(dt, .001); e.ly = e.pos.y; e.climbs = vy > 1 && vy < 9 ? .15 : Math.max(0, e.climbs - dt);
-    if (e.act === 'swell' && (e.bp = (e.bp || 0) - dt) <= 0) { e.bp = .14; e.flash = .06; A.play('click', .5 * G.vol(e.pos), .6, G.pan(e.pos)); } if (e.type !== 'giant') return; const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, dy = P.pos.y - e.pos.y;
+    if (e.act === 'swell' && (e.bp = (e.bp || 0) - dt) <= 0) { e.bp = .14; e.flash = .06; A.play('click', .5 * G.vol(e.pos), .6, G.pan(e.pos)); } if (e.act === 'spit') drool(G.en, e, dt); if (e.type !== 'giant') return; const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, dy = P.pos.y - e.pos.y;
     if (e.act === 'dash' && !e.done && d < 2.6 && Math.abs(dy) < 2.4) { e.done = 1; G.hurt(24, e.pos, '沉鐘衝撞'); P.vel.x += dx / d * 14; P.vel.z += dz / d * 14; P.vel.y = 6; P.ground = false; }
     if (fired && !e.act) { const x = e.pos.x + Math.sin(e.yaw) * 2.3, z = e.pos.z + Math.cos(e.yaw) * 2.3; G.shake(.7 * G.vol(e.pos)); A.play('bigboom', .8 * G.vol(e.pos), .95, G.pan(e.pos)); G.fx.spray(t1.set(x, e.pos.y + .2, z), 24, 7, '#c9b79a', .11); if (Math.hypot(P.pos.x - x, P.pos.z - z) < 2.7 && Math.abs(dy) < 1.7 && P.pos.y - e.pos.y < 1.1) { G.hurt(26, e.pos, '沉鐘的船錨'); P.vel.x += dx / d * 9; P.vel.z += dz / d * 9; P.vel.y = 5; P.ground = false; } }
   };
   const done = H.done = () => { G.goal.cleared(); co()?.clear(); const w = G.wave, S = SY(); G.score += 250 * w; big(G.mp.quiet, `+${250 * w}`); A.play('ok', .8, .8); S.gain(80 + 20 * w); S.addXp(120 + 60 * w); G.state = 'clear'; A.music.level = 1; if (w === LAST) { NT().sky(0, 0, .25); A.bell(3); G.later(1.5, () => big('天亮了', '牠們一個接一個走回海裡')); } G.later(w === LAST ? 5 : 2.4, () => { if (G.state === 'clear' && G.wave === w && H.on) w === LAST ? api.end(true) : api.offer(); }); };
   H.update = dt => {
-    H.rage = Math.max(0, H.rage - dt); H.marks = H.marks.filter(m => (m.t -= dt) > 0); att = 0; let n = 0; for (const e of G.en.list) { if (e.wind > 0 && !e.act && !e.net && !e.bw) att++; if (!e.crawl && Math.abs(e.pos.y - P.pos.y) < 1.4 && Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < 1.9) n++; } H.slow = P.ground ? Math.max(.55, 1 - Math.max(0, n - 1) * .12) : 1;
+    H.rage = Math.max(0, H.rage - dt); H.marks = H.marks.filter(m => (m.t -= dt) > 0); att = 0; let n = 0; for (const e of G.en.list) { if (e.wind > 0 && !e.act && !e.net && !e.bw) att++; if (!e.crawl && Math.abs(e.pos.y - P.pos.y) < 1.4 && Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < 1.9) n++; } H.slow = P.ground ? Math.max(.55, 1 - Math.max(0, n - 1) * .12) : 1; pools(dt); if (!campP || campP.distanceTo(P.pos) > 5.5) { campP = P.pos.clone(); H.camp = 0; } else H.camp += dt; /* 同一個地方待多久 */
     if ((moanT -= dt) <= 0 && alive()) { moanT = .35 + R() * 1.5 / Math.min(4, 1 + alive() / 10); const e = G.en.list[R() * alive() | 0]; if (e.T.inst && e.type !== 'giant') A.moan(.55 * G.vol(e.pos), G.pan(e.pos), e.type === 'runner' ? 1.5 : e.type === 'bloater' ? .7 : .85 + e.sd[0] * .4, .9 + R() * .8); }
     if (!SY().prep && (!co() || G.co.host)) direct(dt);
   };

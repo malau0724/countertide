@@ -55,6 +55,7 @@ export function makeSys(G, api) {
   S.salvage = () => { for (let i = 0; i < 3; i++) { const s = G.spot(9); if (!s) return; const [x, y, z] = s, o = G.models.p_old_military_crate.clone(true); o.scale.setScalar(1.25); o.rotation.y = R() * 6; put('box', t1.set(x, y, z), 45, o, { glow: beam(x, y, z, '#ffc46a') }); } };
   // ── 機台 ──
   const label = (s, extra = '') => ({ s, extra }), full = [null, null, null];
+  S.nm = st => PERK[st.id]?.n || { rack: '換槍櫃', forge: '鍛造台', mod: '彈藥模組機', ev: '機關' }[st.id] || '潮閘';
   S.info = st => {
     const g = api.gun(), k = st.id; if (k === 'ev') return G.ev.info();
     if (PERK[k]) { const p = PERK[k]; return S.perks[k] ? { t: p.n, d: '已經喝過了' } : { t: p.n, d: p.d, c: p.c }; }

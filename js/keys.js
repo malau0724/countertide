@@ -1,7 +1,7 @@
 // 按鍵設定：實際按下的鍵 → 遊戲動作。動作用固定代號（下表第一欄），程式其他地方只認代號
 export const ACTS = [ // 代號、名稱、預設鍵、備用鍵
   ['ShiftLeft', '衝刺', 'ShiftLeft', 'ShiftRight'], ['Space', '跳', 'Space'], ['KeyC', '滑鏟', 'KeyC'], ['KeyV', '割纜刀', 'KeyV', 'Mouse1'], ['KeyZ', '主動技能', 'KeyQ', 'KeyZ', 'Mouse4'],
-  ['KeyG', '投擲物', 'KeyG', 'Mouse3'], ['KeyR', '換彈', 'KeyR'], ['KeyE', '使用', 'KeyE'], ['KeyF', '移動燈塔光束', 'KeyF'], ['KeyQ', '呼叫支援、放砲塔', 'KeyT'], ['KeyX', '急救包', 'KeyX'], ['Tab', '背包', 'Tab'], ['KeyB', '提早開始', 'KeyB']];
+  ['KeyG', '投擲物', 'KeyG', 'Mouse3'], ['KeyR', '換彈', 'KeyR'], ['KeyE', '使用', 'KeyE'], ['KeyF', '照燈、標點', 'KeyF'], ['KeyQ', '呼叫支援、放砲塔', 'KeyT'], ['KeyX', '急救包', 'KeyX'], ['Tab', '背包', 'Tab'], ['KeyB', '提早開始', 'KeyB']];
 // Ctrl 不開放：按著 Ctrl 再按 W 會關掉瀏覽器分頁
 const FIX = /^(Key[WASD]|Arrow|Digit|Escape|KeyP$|Mouse[02]$|Meta|Control|Alt|F\d)/, NAME = { Space: '空白鍵', ShiftLeft: 'Shift', ShiftRight: '右 Shift', CapsLock: 'Caps', Mouse1: '滑鼠中鍵', Mouse3: '滑鼠側鍵 1', Mouse4: '滑鼠側鍵 2', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Enter: 'Enter' };
 export const label = c => NAME[c] || c.replace(/^Key|^Digit/, '');

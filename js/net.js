@@ -16,7 +16,7 @@ export const COUNT = [1, 1.8, 2.5, 3.1], HPX = [1, 1.15, 1.3, 1.45], BOSS = [1, 
 const CH = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter(c => !'"\\<&'.includes(c)).join(''), IX = Object.fromEntries([...CH].map((c, i) => [c, i]));
 export const enc = (v, k) => { v = clamp(Math.round(v) || 0, 0, 90 ** k - 1); let s = ''; while (k--) { s = CH[v % 90] + s; v = Math.floor(v / 90); } return s; };
 export const dec = (s, i, k) => { let v = 0; for (let j = 0; j < k; j++) v = v * 90 + (IX[s[i + j]] ?? 0); return v; };
-const TAU = Math.PI * 2, ang = a => ((a % TAU) + TAU) % TAU, EL = 22, ACT = ['', 'dash', 'scream', 'roar', 'crouch', 'swell', 'leap'], num = (v, d = 0) => Number.isFinite(v) && Math.abs(v) < 1e13 ? v : d, int = (v, d, a, b) => clamp(Math.round(num(v, d)), a, b), r1 = v => Math.round(v * 10) / 10;
+const TAU = Math.PI * 2, ang = a => ((a % TAU) + TAU) % TAU, EL = 22, ACT = ['', 'dash', 'scream', 'roar', 'crouch', 'swell', 'leap', 'spit'], num = (v, d = 0) => Number.isFinite(v) && Math.abs(v) < 1e13 ? v : d, int = (v, d, a, b) => clamp(Math.round(num(v, d)), a, b), r1 = v => Math.round(v * 10) / 10;
 const packE = e => enc(e.id, 3) + enc(TN.indexOf(e.type), 1) + enc((e.pos.x + 70) * 50, 2) + enc((e.pos.y + 20) * 60, 2) + enc((e.pos.z + 70) * 50, 2) + enc(ang(e.yaw) / TAU * 89, 1) + enc(Math.max(1, e.hp), 3) + enc(e.max, 3) + enc(Math.max(0, e.wind) * 30, 1) + enc((e.grab > 0 ? 1 : 0) | (e.noSh ? 2 : 0) | (e.stun > 0 ? 4 : 0) | (e.slow > 0 ? 8 : 0) | (e.burn > 0 ? 16 : 0) | (e.ice > 0 ? 32 : 0), 1) + enc(e.ep, 1) + enc(e.T.inst ? Math.max(0, ACT.indexOf(e.leap > 0 ? 'leap' : e.act)) + (e.crawl ? 8 : 0) + (e.stag > 0 ? 16 : 0) : e.T.boss ? e.act || 0 : 0, 1) + enc((e.v0 || 0) * 10, 1);
 const openE = (s, i) => ({ id: dec(s, i, 3), type: TN[dec(s, i + 3, 1)], x: dec(s, i + 4, 2) / 50 - 70, y: dec(s, i + 6, 2) / 60 - 20, z: dec(s, i + 8, 2) / 50 - 70, yaw: dec(s, i + 10, 1) / 89 * TAU, hp: dec(s, i + 11, 3), max: Math.max(1, dec(s, i + 14, 3)), wind: dec(s, i + 17, 1) / 30, f: dec(s, i + 18, 1), ep: dec(s, i + 19, 1), a: dec(s, i + 20, 1), v0: dec(s, i + 21, 1) / 10 });
 
@@ -28,6 +28,10 @@ export function makeNet(G, api) {
   const { P, $, store, big, scene, cam, TOUCH, show, lock, unlock } = api, el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
   const N = { on: false, host: false, open: openRoom, now: () => performance.now(), uid: Math.random().toString(36).slice(2, 6).padEnd(4, 'x'), peers: new Map(), near: null, ovl: false, gp: { n: 0, t: 0, max: 0 }, st: { tx: 0, max: 0, n: 0, late: 0 } };
   let link = null, room = null, code = '', opening = null, j = 0, h = 0, base = 0, nid = 0, match = 0, q = [], qs = 1, sendT = 0, dead = new Map(), g = null, pk = 0, keep = null, bleed = 0, lift = 0, liftAt = null, lifted = 0, giveT = 0, pickAt = 0, hostGone = 0, fireN = 0, stat = [0, 0], myDiff = null, spec = 0, healT = 0, seen3 = false, lastG = null, mode = store.get('comode', 'wave') === 'horde' ? 'horde' : 'wave', gmode = 'wave', gmap = 'deck', bossT = 0, win = 0, offT = 0, vis = [];
+  // 進行中每兩秒記一次進度；頁面關掉、當掉或斷線後，十分鐘內可以從選單回到同一場
+  let back_ = null, old = '', bkT = 0, offAt = 0, tryAt = 0, lastTk = 0; const goneU = new Set(), OLD = 600000;
+  N.last = () => { const r = store.get('corun', null); return r && Date.now() - r.at < OLD && /^[A-Z0-9]{4}$/.test(r.c || '') ? r : null; }; const forget = () => store.set('corun', null);
+  const note = now => { if (now - bkT < 2000 || !['play', 'clear', 'pick'].includes(G.state)) return; bkT = now; store.set('corun', { c: code, m: match, u: me, at: Date.now(), stat: [...stat], run: api.snap() }); };
   const me = N.uid; N.name = () => (store.get('name', '') || '守站員').slice(0, 8);
   const live = p => p.fresh && p.m === match && match > 0, mates = () => [...N.peers.values()].filter(live), up_ = p => live(p) && p.s === 0, isUp = () => !P.down;
   N.count = () => 1 + mates().length; N.code = () => code; N.mates = mates; N.g = () => g;
@@ -36,7 +40,7 @@ export function makeNet(G, api) {
   // ── 傳送 ──
   function send() {
     const now = N.now(); while (q.length) { const s = qs; if (now - q[0][0] > KEEP * 1000 || (now - q[0][0] > 60 && [...N.peers.values()].every(p => !p.fresh || (p.ack || 0) >= s))) { q.shift(); qs++; } else break; }
-    const d = { u: me, nm: N.name(), j, h, m: match, t: Math.round(now), a: Object.fromEntries([...N.peers.values()].map(p => [p.u, p.got])), qs, q: q.map(x => x[1]) };
+    const d = { u: me, ou: old || null, nm: N.name(), j, h, m: match, t: Math.round(now), a: Object.fromEntries([...N.peers.values()].map(p => [p.u, p.got])), qs, q: q.map(x => x[1]) };
     if (N.on) {
       flush(); d.qs = qs; d.q = q.map(x => x[1]); const st = P.down ? (P.dead ? 2 : 1) : 0;
       d.p = enc((P.pos.x + 70) * 50, 2) + enc((P.pos.y + 20) * 60, 2) + enc((P.pos.z + 70) * 50, 2) + enc(ang(P.yaw) / TAU * 8000, 2) + enc((P.pitch + 2) * 1000, 2) + enc(api.gun(), 1) + enc(fireN % 8100, 2) + enc(st, 1) + enc(P.hp, 2) + enc(P.max, 2) + enc(bleed, 1) + enc((P.slide > 0 ? 1 : 0) | (api.ads() > .5 ? 2 : 0), 1);
@@ -51,7 +55,7 @@ export function makeNet(G, api) {
   // ── 接收 ──
   function recv() {
     const now = N.now(), seen = new Set();
-    for (const { me: self, d } of room.peers()) { if (self || typeof d.u !== 'string' || d.u.length !== 4 || d.u === me || !(d.j > 0)) continue; seen.add(d.u); let p = N.peers.get(d.u); if (!p) { if (N.peers.size > 7) continue; p = { u: d.u, at: now, t: -1, got: -1, off: 1e12, late: [], buf: [], s: 0, pos: new V(0, -50, 0), yaw: 0, pitch: 0, gun: 0, fn: -1, hp: 100, max: 100, bleed: 0, sc: [0, 0, 0], vel: new V(), claims: 0 }; N.peers.set(d.u, p); } if (d.t !== p.t) try { take(p, d, now); } catch (e) { N.err = e; } }
+    for (const { me: self, d } of room.peers()) { if (self || typeof d.u !== 'string' || d.u.length !== 4 || d.u === me || d.u === old || goneU.has(d.u) || !(d.j > 0)) continue; if (typeof d.ou === 'string' && d.ou.length === 4 && !goneU.has(d.ou) && d.ou !== me) { const o = N.peers.get(d.ou); if (!o || now - o.at > 800) { goneU.add(d.ou); if (o) { drop(o); N.peers.delete(d.ou); } if (N.on && num(d.m) !== match) big(`${String(d.nm || '隊友').slice(0, 8)}回來了`, '正在接回這一場'); } } seen.add(d.u); let p = N.peers.get(d.u); if (!p) { if (N.peers.size > 7) continue; p = { u: d.u, at: now, t: -1, got: -1, off: 1e12, late: [], buf: [], s: 0, pos: new V(0, -50, 0), yaw: 0, pitch: 0, gun: 0, fn: -1, hp: 100, max: 100, bleed: 0, sc: [0, 0, 0], vel: new V(), claims: 0 }; N.peers.set(d.u, p); } if (d.t !== p.t) try { take(p, d, now); } catch (e) { N.err = e; } }
     for (const p of N.peers.values()) { p.fresh = seen.has(p.u) && now - p.at < 3000; if (!seen.has(p.u) && now - p.at > 1500) { drop(p); N.peers.delete(p.u); if (p.m === match && match) { big(`${p.nm}離開了`, ''); A.play('err', .3); } } }
   }
   function take(p, d, now) {
@@ -67,11 +71,13 @@ export function makeNet(G, api) {
     if (N.on && p.m === match && typeof d.e === 'string') snap(p, d.e, now);
   }
   const byId = id => G.en.list.find(e => e.id === id);
+  // 斷線時兩邊都接管過同一隻，版本又一樣：房主優先，都不是房主就看代號，每台電腦算出來都相同
+  const first = (a, b) => { const h = N.host ? me : N.hostP?.u; return a === h || (b !== h && a < b); };
   function spawn(o, own) { if (!TYPE[o.type] || !Number.isInteger(o.id) || G.en.list.length > 80 || (!!TYPE[o.type].inst) !== (gmode === 'horde')) return null; o.x = clamp(num(o.x), -70, 70); o.z = clamp(num(o.z), -70, 70); o.y = clamp(num(o.y), -20, 60); o.max = clamp(num(o.max, 50), 1, 5e5); o.hp = clamp(num(o.hp, 50), 1, o.max); const e = G.en.spawn(o.type, o.x, o.z, o.y); e.id = o.id; e.hp = o.hp; e.max = o.max; e.ep = o.ep || 0; e.yaw = o.yaw || 0; e.net = own === me ? null : own; e.buf = []; e.seen = N.now(); if (e.T.inst) { G.horde.skin(e); if (o.v0 > 0) e.v0 = o.v0; if (o.a) G.horde.net(e, o.a, ACT); G.horde.arrive(e.type); } return e; }
   function snap(p, s, now) {
     const here = new Set(); for (let i = 0; i + EL <= s.length; i += EL) {
       const o = openE(s, i); here.add(o.id); const dt = dead.get(o.id); if (dt) { if (now - dt > 1500) { dead.set(o.id, now); ev('k', o.id, 0); } continue; }
-      let e = byId(o.id); if (!e) e = spawn(o, p.u); if (!e) continue; if (e.net !== p.u) { if (o.ep > e.ep) { e.net = p.u; e.buf = []; } else continue; }
+      let e = byId(o.id); if (!e) e = spawn(o, p.u); if (!e) continue; if (e.net !== p.u) { if (o.ep > e.ep || (o.ep === e.ep && first(p.u, e.net ?? me))) { e.net = p.u; e.buf = []; } else continue; }
       e.ep = o.ep; e.seen = now; e.max = o.max; e.buf.push({ t: p.t, x: o.x, y: o.y, z: o.z, yaw: o.yaw }); if (e.buf.length > 18) e.buf.shift(); e.claims = (e.claims || []).filter(c => c[0] > p.ack); e.hp = Math.max(1, o.hp - (e.owe || 0) - e.claims.reduce((a, c) => a + c[1], 0)); e.wind = o.wind; e.pg = o.f & 1; if (o.f & 2 && !e.noSh) { e.noSh = true; if (e.parts.shield) e.parts.shield.visible = false; } e.vs = o.f & 4 ? .2 : 0; e.vf = o.f; if (e.T.inst) { e.ice = o.f & 32 ? .3 : 0; if (o.v0 > 0) e.v0 = o.v0; G.horde.net(e, o.a, ACT); } else if (e.T.boss) e.act = o.a;
     }
     for (const e of [...G.en.list]) if (e.net === p.u && !here.has(e.id) && now - e.seen > 2500) { if (N.host) claimE(e); else G.en.remove(e); }
@@ -90,7 +96,8 @@ export function makeNet(G, api) {
     else if (k === 'b') { const e = byId(a); if (e) G.en.breakShield(e, 1); }
     else if (k === 't') { const e = byId(a); if (e) G.en.tag(e, clamp(num(b), 0, 12), true); }
     else if (k === 'q') G.arms.nails.gone(p.u);
-    else if (k === 'o') { const o = { r: clamp(num(x[7], .16), .05, 1), dmg: clamp(num(x[8], 8), 0, 40), g: clamp(num(x[9]), 0, 30), by: TYPE[TN[x[11]]]?.name || '敵人' }; if (x[10]) o.boom = clamp(num(x[10]), 0, 6); const p0 = V3(1), v = V3(4); G.en.shoot(p0, v, o, 1); if (o.boom) G.fx.ring(p0.x + v.x * 1.55, p0.z + v.z * 1.55, 3, 1.4); else A.play('eshot', .35 * G.vol(p0), 1, G.pan(p0)); }
+    else if (k === 'a') { const n = int(a, 1, 0, 40), l = pin(p.u, p.nm, HUES[(p.j - 1) % 4], n, n ? V3(2) : b); if (l) { A.play('ok', .4, 1.9); feed(`${p.nm}標了${l}`); } }
+    else if (k === 'o') { const o = { r: clamp(num(x[7], .16), .05, 1), dmg: clamp(num(x[8], 8), 0, 40), g: clamp(num(x[9]), 0, 30), by: TYPE[TN[x[11]]]?.name || '敵人' }; if (x[10]) o.boom = clamp(num(x[10]), 0, 6); const p0 = V3(1), v = V3(4); G.en.shoot(p0, v, o, 1); if (o.by === '嘔屍') A.splat(.6 * G.vol(p0), G.pan(p0)); else if (o.boom) G.fx.ring(p0.x + v.x * 1.55, p0.z + v.z * 1.55, 3, 1.4); else A.play('eshot', .35 * G.vol(p0), 1, G.pan(p0)); }
     else if (k === 'w') { const ax = a === 'x' ? 'x' : 'z', s = b < 0 ? -1 : 1; if (c) { big('潮閘開啟', '離開下層'); api.addWave(ax, s, true, true); } else { A.play('tide', .9, 1.3); G.say('小滿', '潮浪來了，跳起來或站上高處！', 2.6); G.later(.95, () => api.addWave(ax, s)); } }
     else if (k === 'r') { if (a === me && P.down && !P.dead) rise(.5, p); else if (a !== me) { const q = N.peers.get(a); if (q) feed(`${p.nm}扶起${q.nm}`); } }
     else if (k === 'f') { const c0 = V3(1); if (a === undefined) return; G.fx.boom(c0, clamp(num(x[4], 4), 1, 6), MINT); A.play('boom', .7 * G.vol(c0), 1, G.pan(c0)); }
@@ -102,6 +109,15 @@ export function makeNet(G, api) {
     else if (k === 'n') { G.ev.remote(clamp(num(a), -70, 70), clamp(num(b), -70, 70)); feed(`${p.nm}啟動了機關`); }
     else if (gmode === 'horde' && 'zlmi'.includes(k)) G.horde.event(k, a, b, c); else if (k === 'j' && G.place) G.board.event(int(a, 99, 0, 99), num(b));
   }
+  // 標點：對著敵人、補給、機台或地面按一下，全隊都看得到。代號 0 敵人、1 集合、2 補給站、3 以上是第幾台機台
+  const pins = new Map(); let pingT = 0; const place = n => n === 2 ? '補給站' : n > 2 && G.stations[n - 3] ? G.sys.nm(G.stations[n - 3]) : '集合';
+  const pin = (u, nm, c, n, a) => { const e = n === 0 ? byId(a) : null; if (n === 0 && !e) return; const l = e ? e.T.name : place(n); pins.set(u + (e ? 'e' : ''), { e, p: e ? new V() : a, l: nm ? `${nm}：${l}` : l, k: c, t: N.now() + (e ? 8000 : 15000) }); return l; };
+  N.ping = () => {
+    if (!N.on || P.dead || !['play', 'clear'].includes(G.state) || N.now() < pingT) return false; pingT = N.now() + 350; const d = cam.getWorldDirection(new V()), o = cam.position, L = W.rayWorld(o, d, 90), hit = G.en.ray(o, d, L + .4, .35), c = HUES[(j - 1) % 4]; A.play('ok', .4, 1.6);
+    if (hit && Number.isInteger(hit.e.id)) { pin(me, '', c, 0, hit.e.id); ev('a', 0, hit.e.id); return true; }
+    const p = o.clone().addScaledVector(d, Math.max(0, L - .2)); p.y = Math.max(p.y, W.ground(p.x, p.z, -3)); if (p.y > 12) p.y = 0; let n = 1, b = 2.8; const near = (q, i) => { const r = Math.hypot(q.x - p.x, q.z - p.z); if (r < b && Math.abs(q.y - p.y) < 3) { b = r; n = i; p.copy(q); } };
+    G.pumps.forEach(q => { if (!q.used) near(q.position, 2); }); G.stations.forEach((s, i) => near(s.pos, 3 + i)); pin(me, '', c, n, p); ev('a', n, r1(p.x), r1(p.y), r1(p.z)); return true; };
+  N.pins = () => { const L = []; for (const [u, q] of pins) { if (N.now() > q.t || !N.on || (q.e && !q.e.alive)) { pins.delete(u); continue; } if (q.e) G.en.center(q.e, q.p).y += q.e.T.boss ? q.e.T.R || 3 : q.e.s * .9; L.push({ p: q.e ? q.p : t1.copy(q.p).setY(q.p.y + 1.3).clone(), l: q.l, k: q.k }); } return L; };
   const feed = t => { const li = el('li', '', t); $('feed').prepend(li); setTimeout(() => li.remove(), 2600); while ($('feed').children.length > 4) $('feed').lastChild.remove(); };
   const assist = (e, p) => { const n = G.sys.gain((G.sys.PTS[e.type] || e.T.sc || 30) * ASSIST); if (G.sys.boss(e)) G.sys.dropMoon(e.pos); G.score += Math.round(e.T.pts * ASSIST); G.sys.addXp?.(0); if (!e.T.inst || e.type === 'giant' || e.type === 'howler') feed(`${p.nm} ${e.T.inst ? '擊倒' : '擊毀'} ${e.T.name} 零件 +${n}`); };
 
@@ -160,7 +176,7 @@ export function makeNet(G, api) {
   N.scale = w => w.map((c, i) => i === 3 || i === 4 || !c ? c : Math.round(c * COUNT[N.count() - 1])); N.hp = t => !N.on ? 1 : (TYPE[t]?.boss || t === 'giant' ? BOSS : gmode === 'horde' ? ZHP : HPX)[Math.min(3, N.count() - 1)];
   N.keep = o => { keep = o; if (P.down) { rise(.7); const s = api.start(); P.pos.set(s[0] + (R() - .5) * 3, s[1], s[2] + R() * (gmap === 'deck' ? 2 : 1)); P.vel.set(0, 0, 0); } dead.forEach((t, id) => { if (N.now() - t > 60000) dead.delete(id); }); pickAt = 0; win = 0; };
   N.clear = () => { if (P.down) rise(.5); }; N.picked = () => { pk = G.wave; G.state = 'clear'; show(null); $('hud').hidden = false; $('touch').hidden = !TOUCH; };
-  N.ended = w => { seen3 = false; win = w === 'evac' ? 2 : w ? 1 : -1; };
+  N.ended = w => { seen3 = false; forget(); win = w === 'evac' ? 2 : w ? 1 : -1; };
   function hostTick() {
     if (G.state === 'play' && N.wipe()) { api.end(false); return; }
     if (G.state === 'pick' || (G.state === 'clear' && pk === G.wave)) { pickAt ||= N.now(); const all = pk === G.wave && mates().every(p => p.pk >= G.wave), slow = N.now() - pickAt > 40000; if (all || (slow && pk === G.wave)) { pickAt = 0; api.next(); } else if (slow) auto(); }
@@ -189,7 +205,7 @@ export function makeNet(G, api) {
   N.again = () => { const w = win; if (!N.host) return; if (w === 2) N.start(null); else if (w === 1) { lock(); G.state = 'end'; api.offer(); } else N.start(keep, true); };
   function back() { N.on = false; match = 0; clean(); G.en.clear(); api.toMenu(); N.panel(); }
   const clean = () => { P.down = P.dead = false; N.near = null; N.ovl = false; for (const p of N.peers.values()) { if (p.av) scene.remove(p.av.o); p.av = null; p.tag?.remove(); p.tag = null; } $('crew').replaceChildren(); $('crew').hidden = true; if (myDiff !== null) { api.cfg.diff = myDiff; myDiff = null; } };
-  N.leave = () => { if (room) { room.set({ u: null, j: 0, p: null, e: null, q: null, g: null, m: 0, h: 0 }); room.leave(); } room = null; N.on = N.host = false; code = ''; match = 0; h = 0; j = 0; g = null; clean(); N.peers.clear(); advert(); };
+  N.leave = () => { old = ''; back_ = null; offAt = 0; pins.clear(); if (room) { room.set({ u: null, j: 0, p: null, e: null, q: null, g: null, m: 0, h: 0 }); room.leave(); } room = null; N.on = N.host = false; code = ''; match = 0; h = 0; j = 0; g = null; clean(); N.peers.clear(); advert(); };
   function elect(now) {
     if (!room.ok()) { hostGone = 0; return; } const L = [...N.peers.values()].filter(p => p.fresh), top = L.filter(p => p.h > 0).sort((a, b) => b.h - a.h || a.j - b.j)[0];
     const dup = L.find(p => p.j === j && p.u < me); if (dup) j = Math.max(...L.map(p => p.j)) + 1;
@@ -199,11 +215,13 @@ export function makeNet(G, api) {
     if (top && !h) { g = top.g; if (g) lastG = { h: top.h, q: g.q, xv: g.xv }; N.hostP = top; } else g = null;
   }
 
+  async function again_() { const r0 = room, c = code; try { const r = await link.join(c.toLowerCase()); if (room !== r0 || r0.ok()) { r.leave(); return; } room = r; r0.leave(); offAt = 0; } catch { } }
   // ── 每格 ──
   N.tick = dt => {
-    if (!room) return; const now = N.now(); recv(); elect(now); if (!room) return;
-    if (!N.host && g && g.s > 0 && N.hostP.m && N.hostP.m !== match && j) { if (myDiff === null) myDiff = api.cfg.diff; api.cfg.diff = clamp(num(g.df, 1), 0, 2); const w = Math.max(1, num(g.w, 1)), k = g.rt && keep && keep.wave === w ? keep : w > 1 ? { wave: w, ups: {}, sys: { scrap: 250 * (w - 1) } } : null; if ((g.s === 1 || g.s === 2) && api.ready(g.md, MAPS[g.mp].id)) begin(N.hostP.m, k, !!g.rt, g.md, MAPS[g.mp].id); }
+    if (!room) return; const now = N.now(); if (N.on && now - lastTk > 3000) { P.inv = Math.max(P.inv, 3); if (!room.ok()) offAt = now - 6500; } lastTk = now; /* 手機切走再回來：先給三秒保護，沒連上就快點重連 */ recv(); elect(now); if (!room) return;
+    if (!N.host && g && g.s > 0 && N.hostP.m && N.hostP.m !== match && j) { if (myDiff === null) myDiff = api.cfg.diff; api.cfg.diff = clamp(num(g.df, 1), 0, 2); const w = Math.max(1, num(g.w, 1)), bk_ = back_?.m === N.hostP.m ? back_ : null, k = bk_ ? { ...bk_.run, wave: w, sys: { ...bk_.run.sys, scrap: num(bk_.run.sys?.scrap) + 250 * Math.max(0, w - bk_.run.wave) } } : g.rt && keep && keep.wave === w ? keep : w > 1 ? { wave: w, ups: {}, sys: { scrap: 250 * (w - 1) } } : null; if ((g.s === 1 || g.s === 2) && api.ready(g.md, MAPS[g.mp].id)) { begin(N.hostP.m, k, !!g.rt, g.md, MAPS[g.mp].id); if (bk_) { stat = [0, 1, 2].map(i => num(bk_.stat?.[i])); P.inv = 4; big('接回來了', `第 ${w} 波，裝備和分數都還在`); } back_ = null; } }
     if (!N.on && !document.hidden) { const md = N.host ? mode : g?.md, mp = N.host ? api.map() : MAPS[g?.mp || 0].id; if (md && !api.ready(md, mp) && now - (N.preT ?? -1e9) > 6000) { N.preT = now; api.prep(md, true, mp); } } // 還在房間裡就先載好模型
+    if (N.on) { if (!room.ok()) { offAt ||= now; if (now - offAt > 2500) P.inv = Math.max(P.inv, .6); if (now - offAt > 9000 && now > tryAt) { tryAt = now + 9000; again_(); } } else offAt = 0; note(now); } // 斷線時不會受傷；平台沒有自己連回來就重新加入
     if (N.on) { if (N.host) hostTick(); else follow(); if (!N.on) return; rescue(dt); if ((giveT -= dt) <= 0) { giveT = .8; retarget(); if (!N.host) for (const e of [...G.en.list]) if (e.net && now - e.seen > 6000) { const p = N.peers.get(e.net); if (!p || p.m !== match) G.en.remove(e); } if (N.host) for (const e of G.en.list) if (e.net) { const p = N.peers.get(e.net); if (!p?.fresh || (p.m !== match)) { if (now - e.seen > 3000) claimE(e); } } } if (now - offT > 1000) { offT = now; N.offline = !room.ok(); } }
     if ((sendT -= dt) <= 0) { sendT = Math.max(0, sendT + SEND); send(); }
   };
@@ -230,7 +248,7 @@ export function makeNet(G, api) {
     const e = p.tag ||= (() => { const d = el('div', 'ctag'); d.style.setProperty('--k', c); d.append(el('b'), el('i')); $('ctags').append(d); return d; })(); t1.set(p.pos.x, p.pos.y + (dn ? .9 : 2.12), p.pos.z); const dist = t1.distanceTo(cam.position); t2.copy(t1).project(cam); const bk = t2.z > 1; let x = t2.x, y = t2.y, off = bk || Math.abs(x) > .96 || Math.abs(y) > .92; if (off) { if (bk) { x = -x; y = -y; } const m = Math.max(Math.abs(x) / .92, Math.abs(y) / .84, .001); x /= m; y = Math.max(-.46, y / m); } e.hidden = p.s === 2 || (off && !dn && dist > 60); e.className = 'ctag' + (dn ? ' dn' : '') + (off ? ' off' : ''); e.style.transform = `translate(${(x * .5 + .5) * innerWidth}px,${(-y * .5 + .5) * innerHeight}px)`; const s = dn ? `${p.nm} ${p.bleed} 秒` : p.nm; if (e.firstChild.textContent !== s) e.firstChild.textContent = s; e.lastChild.style.setProperty('--h', clamp(p.hp / p.max, 0, 1) * 100 + '%');
   };
   N.view = dt => { if (!N.on) return; drawMates(dt); if (P.dead) { const L = mates().filter(up_); const p = L[spec % Math.max(1, L.length)]; if (p) { const d = t1.set(-Math.sin(p.yaw), 0, -Math.cos(p.yaw)); cam.position.set(p.pos.x - d.x * 3.4, p.pos.y + 2.5, p.pos.z - d.z * 3.4); cam.rotation.set(-.16, p.yaw, 0); } } };
-  N.radar = (rc, k) => { if (!N.on) return; for (const p of mates()) { if (p.s === 2 || !p.av) continue; let x = (p.pos.x - P.pos.x) * k, z = (p.pos.z - P.pos.z) * k; const d = Math.hypot(x, z), m = 128; if (d > m) { x *= m / d; z *= m / d; } rc.fillStyle = p.av.c; rc.beginPath(); rc.arc(x, z, p.s === 1 ? 9 + Math.sin(G.time * 8) * 3 : 9, 0, 7); rc.fill(); rc.strokeStyle = '#051e21'; rc.lineWidth = 3; rc.stroke(); } };
+  N.radar = (rc, k) => { if (!N.on) return; for (const q of pins.values()) { let x = (q.p.x - P.pos.x) * k, z = (q.p.z - P.pos.z) * k; const d = Math.hypot(x, z), m = 128; if (d > m) { x *= m / d; z *= m / d; } rc.save(); rc.translate(x, z); rc.rotate(Math.PI / 4); rc.strokeStyle = q.k; rc.lineWidth = 5; rc.strokeRect(-8, -8, 16, 16); rc.restore(); } for (const p of mates()) { if (p.s === 2 || !p.av) continue; let x = (p.pos.x - P.pos.x) * k, z = (p.pos.z - P.pos.z) * k; const d = Math.hypot(x, z), m = 128; if (d > m) { x *= m / d; z *= m / d; } rc.fillStyle = p.av.c; rc.beginPath(); rc.arc(x, z, p.s === 1 ? 9 + Math.sin(G.time * 8) * 3 : 9, 0, 7); rc.fill(); rc.strokeStyle = '#051e21'; rc.lineWidth = 3; rc.stroke(); } };
 
   // ── 介面 ──
   let bk = ''; function board() { const L = mates().sort((a, b) => a.j - b.j), k = L.map(p => [p.u, p.nm, p.s, Math.round(p.hp / p.max * 20), p.s === 1 ? p.bleed : 0].join()).join('|'); if (k === bk && $('crew').children.length === L.length) return; bk = k; $('crew').hidden = !L.length; $('crew').replaceChildren(...L.map(p => { const d = el('div', p.s ? 'dn' : ''), i = el('i'); d.style.setProperty('--k', HUES[(p.j - 1) % 4]); i.style.setProperty('--h', p.hp / p.max * 100 + '%'); d.append(el('span', '', p.nm), el('em', '', p.s === 1 ? `倒地 ${p.bleed}` : p.s === 2 ? '下波回來' : ''), i); return d; })); }
@@ -238,24 +256,25 @@ export function makeNet(G, api) {
   N.table = () => [{ nm: N.name() + '（您）', sc: [G.score, ...stat], c: HUES[(j - 1) % 4] }, ...mates().map(p => ({ nm: p.nm, sc: p.sc, c: HUES[(p.j - 1) % 4] }))].sort((a, b) => b.sc[0] - a.sc[0]).map(r => { const d = el('div'); d.style.setProperty('--k', r.c); d.append(el('b', '', r.nm), el('span', '', `分數 ${num(r.sc[0]).toLocaleString()}`), el('span', '', `擊毀 ${num(r.sc[1])}`), el('span', '', `倒地 ${num(r.sc[2])}`)); return d; });
   const status = t => { $('rms').textContent = t; };
   const AB = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', gen = () => Array.from({ length: 4 }, () => AB[R() * AB.length | 0]).join('');
-  const advert = () => { link?.lobby.set(room && N.host ? { rc: code, rn: N.name(), rp: N.peers.size + 1, rs: N.on ? 1 : 0, rv: 5, rm: N.on ? gmode : mode } : { rc: null, rn: null, rp: 0, rs: 0, rv: 0, rm: null }); };
+  const advert = () => { link?.lobby.set(room && N.host ? { rc: code, rn: N.name(), rp: N.peers.size + 1, rs: N.on ? 1 : 0, rv: 6, rm: N.on ? gmode : mode } : { rc: null, rn: null, rp: 0, rs: 0, rv: 0, rm: null }); };
   async function connect() { if (link) return true; status('正在連線'); opening ||= N.open(); try { link = await opening; } catch { link = null; } opening = null; if (!link) { status(window.claude?.use ? '這裡連不上連線服務。請先登入 Claude，再從受邀的連結打開遊戲。' : '這個版本不能連線。連線合作要在 Claude 的遊戲頁面玩。'); return false; } status(''); return true; }
-  async function enter(c, make) {
-    if (N.busy) return; N.busy = true; try { if (!await connect()) return; status(make ? '正在開房間' : '正在加入'); let r; try { r = await link.join(c.toLowerCase()); } catch (e) { status(e?.code === 'not_permitted' ? '這個帳號不能連線。請房主把遊戲分享給您。' : '連不上房間，請再試一次。'); return; }
-      let L = []; const T = N.now(), look = () => r.peers().filter(p => !p.me && p.d.j > 0 && typeof p.d.u === 'string' && p.d.u !== me); while (!make && N.now() - T < 5000) { L = look(); if (L.length) break; await N.wait(120); } if (!make && !L.length) { r.leave(); status(`找不到房間 ${c}，請確認代碼。`); return; } if (!make) { await N.wait(500); L = look(); } if (L.length >= MAXP) { r.leave(); status('房間已經滿了，最多四個人。'); return; }
-      room = r; code = c; N.peers.clear(); g = lastG = null; hostGone = 0; j = Math.max(0, ...L.map(p => num(p.d.j))) + 1; h = make ? 1 : 0; N.host = make; match = 0; qs = 1; q = []; base = 0; status(''); A.play('ok', .5); advert(); N.panel(); } finally { N.busy = false; }
+  N.rejoin = async () => { const r = N.last(); if (!r) return; N.panel(); await enter(r.c, false, r); if (!room) { forget(); status('那一場已經結束，或房間裡沒有人了。'); } }; N.forget = forget;
+  async function enter(c, make, back) {
+    if (N.busy) return; N.busy = true; try { if (!await connect()) return; old = back && back.u !== me ? back.u : ''; status(make ? '正在開房間' : back ? '正在回到剛才那一場' : '正在加入'); let r; try { r = await link.join(c.toLowerCase()); } catch (e) { status(e?.code === 'not_permitted' ? '這個帳號不能連線。請房主把遊戲分享給您。' : '連不上房間，請再試一次。'); return; }
+      let L = []; const T = N.now(), look = () => r.peers().filter(p => !p.me && p.d.j > 0 && typeof p.d.u === 'string' && p.d.u !== me && p.d.u !== old); while (!make && N.now() - T < 5000) { L = look(); if (L.length) break; await N.wait(120); } if (!make && !L.length) { r.leave(); status(`找不到房間 ${c}，請確認代碼。`); return; } if (!make) { await N.wait(500); L = look(); } if (L.length >= MAXP) { r.leave(); status('房間已經滿了，最多四個人。'); return; }
+      room = r; code = c; N.peers.clear(); g = lastG = null; hostGone = 0; j = Math.max(0, ...L.map(p => num(p.d.j))) + 1; h = make ? 1 : 0; N.host = make; match = 0; qs++; q = []; base = 0; lastTk = N.now(); back_ = back || null; goneU.clear(); offAt = 0; status(back ? '正在接回剛才那一場' : ''); A.play('ok', .5); advert(); N.panel(); } finally { N.busy = false; }
   }
   N.wait = t => new Promise(r => setTimeout(r, t)); N.enter = enter; N.make = () => enter(gen(), true);
   let pt = 0, pkey = ''; N.panel = () => { G.state = 'menu'; pkey = ''; show('room'); $('rnm').value = N.name(); panel(); connect(); clearInterval(pt); pt = setInterval(() => { if ($('room').hidden) { clearInterval(pt); return; } panel(); advert(); }, 500); };
   const swatch = c => { const i = el('i'); i.style.background = c; return i; };
   function panel() {
-    const inn = !!room; $('rm1').hidden = inn; $('rm2').hidden = !inn; if (!inn) { const L = (link?.lobby.peers() || []).filter(p => !p.me && p.d.rv === 5 && typeof p.d.rc === 'string' && /^[A-Z0-9]{4}$/.test(p.d.rc)), k = 'o' + L.map(p => p.d.rc + p.d.rp + p.d.rs + p.d.rm).join(); if (k !== pkey) { pkey = k; $('rol').replaceChildren(...L.map(p => { const b = el('button', 'btn'); b.append(el('b', '', p.d.rc), el('span', '', `${String(p.d.rn || '').slice(0, 8)}的房間`), el('em', '', `${p.d.rm === 'horde' ? '屍潮' : '十次浪潮'}　${num(p.d.rp, 1)}／4${p.d.rs ? '　進行中' : ''}`)); b.onclick = () => { A.play('click', .5); enter(p.d.rc); }; return b; })); $('roh').textContent = L.length ? '可以加入的房間' : '目前沒有等人的房間'; } return; }
+    const inn = !!room; $('rm1').hidden = inn; $('rm2').hidden = !inn; if (!inn) { const L = (link?.lobby.peers() || []).filter(p => !p.me && p.d.rv === 6 && typeof p.d.rc === 'string' && /^[A-Z0-9]{4}$/.test(p.d.rc)), k = 'o' + L.map(p => p.d.rc + p.d.rp + p.d.rs + p.d.rm).join(); if (k !== pkey) { pkey = k; $('rol').replaceChildren(...L.map(p => { const b = el('button', 'btn'); b.append(el('b', '', p.d.rc), el('span', '', `${String(p.d.rn || '').slice(0, 8)}的房間`), el('em', '', `${p.d.rm === 'horde' ? '屍潮' : '十次浪潮'}　${num(p.d.rp, 1)}／4${p.d.rs ? '　進行中' : ''}`)); b.onclick = () => { A.play('click', .5); enter(p.d.rc); }; return b; })); $('roh').textContent = L.length ? '可以加入的房間' : '目前沒有等人的房間'; } return; }
     const L = [{ nm: N.name(), j, h, me: 1 }, ...[...N.peers.values()].filter(p => p.fresh)].sort((a, b) => a.j - b.j), k = 'r' + code + N.host + api.cfg.diff + mode + api.map() + (g?.md ?? '') + (g?.mp ?? '') + (g?.df ?? '') + (g?.wk ?? '') + api.cfg.wk + L.map(p => p.nm + p.j + (p.h > 0)).join(); if (k === pkey) return; pkey = k; $('rcd').textContent = code; $('rpl').replaceChildren(...Array.from({ length: MAXP }, (_, i) => { const p = L[i], d = el('div', p ? '' : 'emp'); if (p) d.append(swatch(HUES[(p.j - 1) % 4]), el('b', '', p.nm + (p.me ? '（您）' : '')), el('span', '', (p.me ? N.host : p.h > 0) ? '房主' : '')); else d.append(swatch('transparent'), el('b', '', '空位')); return d; })); $('rgo').hidden = !N.host; $('rgo').textContent = L.length > 1 ? `${L.length} 人出發` : '先一個人出發'; $('rdf').hidden = $('rmd').hidden = !N.host; document.querySelectorAll('[data-cm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cm === mode)); $('rmp').hidden = $('rwk').hidden = !N.host; api.mapUI(); $('rwt').hidden = N.host; $('rwt').textContent = `等房主開始，玩「${g?.md === 'horde' ? '屍潮' : '十次浪潮'}，${MAPS[g?.mp || 0].n}」，難度「${['平潮', '漲潮', '瘋狗浪'][num(g?.df, 1)] || '漲潮'}」${g?.wk ? `，本週規則「${rule(g.wk).n}」：${rule(g.wk).d}` : ''}`;
   }
   N.panel_ = () => { pkey = ''; };
-  const on = (id, f) => $(id).addEventListener('click', () => { A.play('click', .5); f(); }); const saveName = () => store.set('name', $('rnm').value.trim().slice(0, 8));
-  $('rnm').addEventListener('change', saveName); on('rmk', () => { saveName(); N.make(); }); on('rjn', () => { saveName(); const c = $('rcode').value.trim().toUpperCase(); if (/^[A-Z0-9]{4}$/.test(c)) enter(c); else status('房間代碼是 4 個英文或數字。'); }); $('rcode').addEventListener('keydown', e => { if (e.key === 'Enter') $('rjn').click(); }); on('rgo', () => N.start(null)); on('rlv', () => { N.leave(); pkey = ''; panel(); }); on('rbk', () => { N.leave(); api.toMenu(); });
+  const on = (id, f) => $(id).addEventListener('click', () => { A.play('click', .5); f(); }); document.querySelectorAll('[data-rj]').forEach(b => b.addEventListener('click', () => { A.play('click', .5); N.rejoin(); })); const saveName = () => store.set('name', $('rnm').value.trim().slice(0, 8));
+  $('rnm').addEventListener('change', saveName); on('rmk', () => { saveName(); N.make(); }); on('rjn', () => { saveName(); const c = $('rcode').value.trim().toUpperCase(); if (/^[A-Z0-9]{4}$/.test(c)) enter(c); else status('房間代碼是 4 個英文或數字。'); }); $('rcode').addEventListener('keydown', e => { if (e.key === 'Enter') $('rjn').click(); }); on('rgo', () => N.start(null)); on('rlv', () => { forget(); N.leave(); pkey = ''; panel(); }); on('rbk', () => { N.leave(); api.toMenu(); });
   document.querySelectorAll('[data-cm]').forEach(b => b.addEventListener('click', () => { A.play('click', .5); mode = b.dataset.cm; store.set('comode', mode); pkey = ''; panel(); }));
-  addEventListener('pagehide', () => { if (room) N.leave(); });
+  let hid = false; addEventListener('pagehide', () => { if (room) { hid = N.on; N.leave(); } }); addEventListener('pageshow', e => { if (e.persisted && hid) { hid = false; api.toMenu(); } });
   return N;
 }

@@ -60,7 +60,7 @@ export class Enemies {
     dmg *= crit ? G.wk.weak : G.wk.body;
     if (e.ward > 0) { dmg *= .3; if (R() < .5) G.fx.spray(at || e.pos, 3, 4, '#9fd0ff', .05); }
     e.hp -= dmg; if (e.net) G.co.claim(e, dmg); this.flash_(e); if (e.T.inst) G.horde.hit(e, dmg, at, crit);
-    G.onHit(e, dmg, crit, lm < .9); if (e.hp <= 0) this.kill(e, crit);
+    G.onHit(e, dmg, crit, lm < .9, at); if (e.hp <= 0) this.kill(e, crit);
   }
   // 標記：全隊都看得到，也都吃得到加成
   tag(e, sec, far) { if (!e.alive) return; if (!far) { G_ev(this.G, e, sec); A.play('ok', .3 * this.G.vol(e.pos), 1.9, this.G.pan(e.pos)); } if (!(e.tg > 0)) e.tg0 = this.G.time; e.tg = Math.max(e.tg || 0, sec); }
@@ -101,7 +101,7 @@ export class Enemies {
     }
     this.busy = false; let n = 0; const m = new THREE.Matrix4();
     for (let i = this.shots.length - 1; i >= 0; i--) { const s = this.shots[i]; s.life -= dt; s.v.y -= s.g * dt; t1.copy(s.p); s.p.addScaledVector(s.v, dt); let dead = s.life <= 0; if (GE?.stop(t1, s.p)) { this.shots.splice(i, 1); G.fx.spray(s.p, 8, 5, MINT, .06); A.play('hit1', .35 * G.vol(s.p), .8, G.pan(s.p)); continue; } const g = ground(s.p.x, s.p.z, -9);
-      if (s.boom) { if (s.v.y < 0 && s.p.y <= g + .1) { dead = true; G.fx.boom(s.p, s.boom, CORAL); A.play('boom', .5 * G.vol(s.p), 1, G.pan(s.p)); const q = Math.hypot(P.pos.x - s.p.x, (P.pos.y + .6 - s.p.y), P.pos.z - s.p.z); if (q < s.boom) G.hurt(s.dmg * (1 - q / s.boom * .5), s.p, s.by); } }
+      if (s.boom) { if (s.v.y < 0 && s.p.y <= g + .1) { dead = true; if (s.by === '嘔屍') { G.horde.puddle(s.p); G.fx.spray(s.p, 22, 5, '#a8e03c', .09); A.splat(.8 * G.vol(s.p), G.pan(s.p)); } else { G.fx.boom(s.p, s.boom, CORAL); A.play('boom', .5 * G.vol(s.p), 1, G.pan(s.p)); } const q = Math.hypot(P.pos.x - s.p.x, (P.pos.y + .6 - s.p.y), P.pos.z - s.p.z); if (q < s.boom) G.hurt(s.dmg * (1 - q / s.boom * .5), s.p, s.by); } }
       else { if (s.p.y < g || roofHit(s.p)) { dead = true; G.fx.spray(s.p, 5, 4, CORAL, .04); } const hx = s.p.x - P.pos.x, hz = s.p.z - P.pos.z, hy = s.p.y - P.pos.y; if (hx * hx + hz * hz < .24 && hy > 0 && hy < P.h + .25) { dead = true; G.hurt(s.dmg, s.p, s.by); } }
       if (dead) { this.shots.splice(i, 1); continue; } m.makeScale(s.r, s.r, s.r).setPosition(s.p); this.im.setMatrixAt(n++, m); }
     this.im.count = n; this.im.instanceMatrix.needsUpdate = true;
@@ -149,7 +149,7 @@ export class Enemies {
   // 沿流場走路，遇牆就爬
   walk(e, dt, dx, dz, d, dy, spd) {
     const G = this.G;
-      if (e.calm || this.lu) t1.set(dx / d, 0, dz / d); else if (d < 3 && Math.abs(dy) < .8 && reach(e.pos, G.p.pos)) t1.set(dx / d, 0, dz / d); else if (!G.flowC.dir(e.pos.x, e.pos.z, t1)) t1.set(dx / d, 0, dz / d);
+      if (e.calm || this.lu || (e.over && ground(e.pos.x + dx / d * .55, e.pos.z + dz / d * .55) < 50)) t1.set(dx / d, 0, dz / d); else if (d < 3 && Math.abs(dy) < .8 && reach(e.pos, G.p.pos)) t1.set(dx / d, 0, dz / d); else if (!G.flowC.dir(e.pos.x, e.pos.z, t1)) t1.set(dx / d, 0, dz / d);
       if (d > 5) { const w = Math.sin(e.t * 1.7 + e.ph) * .45, c = Math.cos(w), s = Math.sin(w), x = t1.x * c - t1.z * s, z = t1.x * s + t1.z * c; if (Math.abs(ground(e.pos.x + x, e.pos.z + z) - e.pos.y) < .5) t1.set(x, 0, z); }
       if (e.T.inst) { const b = shut(e.pos.x + t1.x * .6, e.pos.z + t1.z * .6) || shut(e.pos.x + t1.x * .95, e.pos.z + t1.z * .95); if (b) { G.horde.atBoard(this, e, b, dt); return 0; } }
       else if (BOARDS.length) { const b = shut(e.pos.x + t1.x * .6, e.pos.z + t1.z * .6) || shut(e.pos.x + t1.x * 1.1, e.pos.z + t1.z * 1.1); if (b) { // 機械拆門：滾雷直接引爆，其他的一下一下砸

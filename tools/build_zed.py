@@ -167,4 +167,22 @@ def z_diver():
         for q in ((.40, -.075, .67, .35), (.75, -.075, .69, -.35)): k.prism(a, [(-.045, -.03), (.045, -.03), (0, .07)], .028, 'lead', T(q[:3], (H, q[3], 0)), .008)
         k.rod(a, (.44, -.060, .965), (.575, -.060, .985), .014, 'lead', n=8)
     make('z_diver', bodyk=dict(fat=1.28, arm=1.55, leg=1.45), claw=.8, sl=(1.92, 1.92), tr=(2.0, 2.0), hem=.8, cloth=(.24, .195, .12), pants=(.22, .18, .11), hole=.9, tris=(3600, 0, 900), exk=exk, seed=6, naked=1, gore=.6)
+M['g_sac'] = ((.50, 1, .16), 2, 1, 0); M['sac'] = ((.30, .36, .12), 0, .28, 0); M['spine'] = ((.62, .56, .43), 0, .5, 0)
+def z_spit(): # 嘔屍：船上的廚子，喉嚨和胸口鼓著發光的鹹水泡
+    def exk(k):
+        c, h = f'b{CHE}', f'b{HEAD}'; k.ball(h, (0, -.050, 1.515), .072, 'sac', (1.05, .95, .85), 18); k.ball(h, (.012, -.098, 1.512), .036, 'g_sac', (1.1, .8, 1), 14); k.ball(h, (-.045, -.082, 1.530), .020, 'g_sac', n=10)
+        for x, y, z, r in ((.070, -.112, 1.395, .050), (-.060, -.118, 1.350, .042), (.020, -.135, 1.290, .060), (-.095, -.095, 1.420, .030), (.115, -.090, 1.300, .034), (-.050, .105, 1.400, .046), (.060, .112, 1.350, .036)): k.ball(c, (x, y, z), r, 'sac', n=14); k.ball(c, (x * 1.04, y * 1.20, z + r * .1), r * .62, 'g_sac', n=12)
+        for s in (-1, 1): k.tube(h, [(s*.022, -.085, 1.560), (s*.026, -.118, 1.520), (s*.020, -.122, 1.44 - (s > 0) * .05)], .0065, 'g_sac', 6)
+    make('z_spit', bodyk=dict(belly=.55, arm=1.0, leg=.95, fat=1.02), headk=dict(gape=1.7, neck=.02, wide=1.05), claw=1.05, sl=(1.25, .9), tr=(1.8, 1.5), hem=.90, cloth=(.55, .53, .47), pants=(.12, .125, .135), hole=.66, skirt=1, exk=exk, hair=dict(line=1.765, back=.3, c=(.05, .042, .032)), seed=8, gore=.7)
+def z_climb(): # 攀屍：輪機工，赤膊、骨頭頂出皮膚，手指長成鉤子
+    global SKIN, SKIN2; keep = SKIN, SKIN2; SKIN, SKIN2 = (.43, .42, .36), (.22, .25, .22)
+    def exk(k):
+        c, p, h = f'b{CHE}', f'b{PEL}', f'b{HEAD}'
+        for i in range(8): z = 1.02 + i * .058; k.ball(c if i > 1 else p, (0, .098 + .020 * math.sin(i * .5), z), .022, 'spine', (.55, 1.9 - abs(i - 5) * .12, .62), 10)
+        for s in (-1, 1):
+            k.ball(c, (s*.120, .075, 1.375), .046, 'spine', (.5, .9, 1.7), 12); k.ball(f'b{UAL if s < 0 else UAR}', (s*.205, .012, 1.440), .036, 'spine', (1, 1, .8), 12); a = f'b{LAL if s < 0 else LAR}'; k.tube(a, [(s*.332, .030, 1.175), (s*.350, .085, 1.235), (s*.352, .120, 1.320)], .014, 'spine', 7)
+            w, d = Vector((s*.450, -.015, .960)), Vector((s*.50, -.12, -.86)).normalized(); f = Vector((0, -1, 0)); f = (f - d * f.dot(d)).normalized(); g = d.cross(f)
+            for i, b in enumerate((-.030, -.010, .011, .031)): k.tube(a, [tuple(w + d * u + g * b * v + f * y) for u, v, y in ((.095, 1.2, .004), (.185, 1.7, .030), (.265, 1.9, .085), (.300, 1.9, .135))], .0072, 'spine', 6)
+        k.torus(p, (0, 0, .965), .152, .014, 'black', n=26, m=6); k.box(p, (.09, -.115, .955), (.05, .03, .06), 'brassd', b=.006)
+    make('z_climb', bodyk=dict(thin=.22, arm=.95, leg=.92), headk=dict(gape=.9, wide=.95), claw=1.7, sl=(-1, -1), tr=(1.05, .7), hem=1.6, cloth=(.30, .12, .06), pants=(.115, .10, .085), hole=.9, bare=1, exk=exk, seed=9, gore=.55); SKIN, SKIN2 = keep
 for n in WHAT.split(','): globals()[n]()
