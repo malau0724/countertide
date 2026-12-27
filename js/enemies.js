@@ -19,6 +19,7 @@ export const TYPE = {
   brute: { name: '蟄伏', model: 'e_brute', hp: 900, spd: 6.6, r: 1.5, pts: 600, s: 1.8, keep: 4.2, hit: [[0, .5, 0, .58, 1], [0, .55, .42, .24, 1.8, 1], [.55, .55, .80, .36, .75, 0, 1], [-.55, .55, .80, .36, .75, 0, 1], [.74, .45, .05, .42, .75, 0, 1], [-.74, .45, .05, .42, .75, 0, 1]], c: .5 },
   dredger: { name: '疏浚母機', model: 'e_dredger', hp: 2100, spd: 0, r: 4, pts: 4000, hit: [[0, 3.1, -.35, 1.85, .45], [0, 3.1, 1.1, 1.4, .45], [0, 3.1, -1.8, 1.4, .45], [0, 4.6, -.95, .8, .8], [0, 4.66, -.2, .5, 1.8, 1], [0, 2.3, -.35, .85, 2.4, 1]], c: 3 },
 };
+const G_ev = (G, e, sec) => { if (G.co?.on && e.id !== undefined) G.co.ev('t', e.id, sec); };
 export class Enemies {
   constructor(G) { this.G = G; this.list = []; this.shots = []; this.flashMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.9, 1.5) });
     const im = this.im = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: CORAL }), 60); im.frustumCulled = false; im.count = 0; G.scene.add(im); this.pool = {};
@@ -27,7 +28,9 @@ export class Enemies {
     // 光束（護盾連線、瞄準線）與護盾泡
     const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, lk = this.lk = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 10, 1).rotateX(Math.PI / 2).translate(0, 0, .5), new THREE.MeshBasicMaterial({ transparent: true, opacity: .85, depthWrite: false, fog: false }), 24); lk.setColorAt(0, CORAL);
     const sh = this.sh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), new THREE.ShaderMaterial({ ...add, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec3 n,v,p;void main(){vec4 q=modelViewMatrix*instanceMatrix*vec4(position,1.);p=position;n=normalize(normalMatrix*mat3(instanceMatrix)*normal);v=normalize(-q.xyz);gl_Position=projectionMatrix*q;}', fragmentShader: 'uniform float t;varying vec3 n,v,p;void main(){float f=pow(1.-abs(dot(normalize(n),normalize(v))),2.2);float l=smoothstep(.9,1.,sin(p.y*16.-t*5.));gl_FragColor=vec4(vec3(.30,.70,1.5)*(f*1.1+l*.16+.05),1.);}' }), 24);
-    for (const m of [lk, sh]) { m.frustumCulled = false; m.count = 0; G.scene.add(m); } this.nl = 0; }
+    // 信號左輪的標記：隔著牆也看得到的紅色準框
+    { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 9; g.lineCap = 'round'; for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(52, 26); g.lineTo(52, 46); g.quadraticCurveTo(52, 52, 46, 52); g.lineTo(26, 52); g.stroke(); g.beginPath(); g.moveTo(0, -46); g.lineTo(7, -58); g.lineTo(-7, -58); g.fill(); } this.tm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(1.9, .2, .1), transparent: true, depthWrite: false, depthTest: false, fog: false }), 24); this.tm.renderOrder = 7; }
+    for (const m of [lk, sh, this.tm]) { m.frustumCulled = false; m.count = 0; G.scene.add(m); } this.nl = 0; }
   beam(a, b, w, c) { if (this.nl >= 24) return; t1.copy(b).sub(a); const l = t1.length(); qt.setFromUnitVectors(Z, t1.divideScalar(l || 1)); this.lk.setMatrixAt(this.nl, new THREE.Matrix4().compose(a, qt, sv.set(w, w, l))); this.lk.setColorAt(this.nl++, c); }
   spawn(type, x, z, y) {
     const T = TYPE[type], G = this.G, m = (this.pool[type] ||= []).pop() || (T.inst ? new THREE.Group() : G.models[T.model].clone(true)); G.scene.add(m); m.visible = true;
@@ -53,12 +56,14 @@ export class Enemies {
   }
   damage(e, dmg, at, crit) {
     if (!e.alive) return; const G = this.G; if (e.T.boss && e.rise < 1) return;
-    if (e.calm) { dmg *= 2.5; crit = true; if (!G.quiet) G.alert?.(e); } if (e.asleep) { e.asleep = false; G.woke?.(e); } const lm = G.litMul ? G.litMul(e) : 1; dmg *= lm; if (e.mark > 0 && !G.sup) dmg *= 1.2; if (lm < .9 && R() < .4) G.fx.spray(at || e.pos, 2, 5, '#aebfca', .03, null, 14, .3);
+    if (e.calm) { dmg *= 2.5; crit = true; if (!G.quiet) G.alert?.(e); } if (e.asleep) { e.asleep = false; G.woke?.(e); } const lm = G.litMul ? G.litMul(e) : 1; dmg *= lm; if (e.mark > 0 && !G.sup) dmg *= 1.2; if (e.tg > 0) dmg *= 1.3; if (lm < .9 && R() < .4) G.fx.spray(at || e.pos, 2, 5, '#aebfca', .03, null, 14, .3);
     dmg *= crit ? G.wk.weak : G.wk.body;
     if (e.ward > 0) { dmg *= .3; if (R() < .5) G.fx.spray(at || e.pos, 3, 4, '#9fd0ff', .05); }
     e.hp -= dmg; if (e.net) G.co.claim(e, dmg); this.flash_(e); if (e.T.inst) G.horde.hit(e, dmg, at, crit);
     G.onHit(e, dmg, crit, lm < .9); if (e.hp <= 0) this.kill(e, crit);
   }
+  // 標記：全隊都看得到，也都吃得到加成
+  tag(e, sec, far) { if (!e.alive) return; if (!far) { G_ev(this.G, e, sec); A.play('ok', .3 * this.G.vol(e.pos), 1.9, this.G.pan(e.pos)); } if (!(e.tg > 0)) e.tg0 = this.G.time; e.tg = Math.max(e.tg || 0, sec); }
   flash_(e) { if (!(e.flash > 0)) e.m.traverse(o => { if (o.isMesh && !o.userData.gh) o.material = this.flashMat; }); e.flash = .06; }
   kill(e, crit) { e.alive = false; this.G.co?.killed(e, crit); this.die(e); this.remove(e); this.G.onKill(e, crit); }
   gone(e) { e.alive = false; this.die(e, true); this.remove(e); } // 隊友打掉的：只放效果，不算自己的擊殺
@@ -74,7 +79,7 @@ export class Enemies {
     if (!far && G.place) G.board.blast(c, 4, 3); if (!far) G.later(.1, () => { for (const x of [...this.list]) { const q = Math.max(0, this.center(x, t2).distanceTo(c) - (x.T.boss ? x.T.R : 0)); if (q < 4.8) this.damage(x, 150 * (1 + (G.wave - 1) * .12) * (1 - q / 4.8 * .5), x.pos); } });
   }
   remove(e) { const i = this.list.indexOf(e); e.alive = false; if (i < 0) return; /* 只回收一次，否則兩隻會共用一個身體 */ this.list.splice(i, 1); this.G.scene.remove(e.m); this.pool[e.type].push(e.m); }
-  clear() { while (this.list.length) this.remove(this.list[0]); this.shots.length = 0; this.im.count = this.bl.count = this.lk.count = this.sh.count = 0; }
+  clear() { while (this.list.length) this.remove(this.list[0]); this.shots.length = 0; this.im.count = this.bl.count = this.lk.count = this.sh.count = this.tm.count = 0; }
   center(e, out) { return out.set(e.pos.x, e.pos.y + (e.cy ?? e.T.c) * e.s, e.pos.z); }
   turn(e, yaw, k) { let d = yaw - e.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); e.yaw += d * Math.min(1, k); return Math.abs(d); }
 
@@ -82,7 +87,7 @@ export class Enemies {
     const G = this.G, P = G.p, eye = t2.set(P.pos.x, P.pos.y + 1.2, P.pos.z).clone(), L = this.list; this.nl = 0; this.busy = true; const GE = G.gear, eye0 = eye, lp = new V(); if (this.ext) { this.beam(...this.ext); this.ext = null; }
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; if (a.T.boss || b.T.boss) continue; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, dy = Math.abs(b.pos.y - a.pos.y), r = a.T.r + b.T.r, d2 = dx * dx + dz * dz; if (d2 < r * r && dy < 1.5 && d2 > 1e-4) { const d = Math.sqrt(d2), k = (r - d) / d * dt * 4; this.nudge(a, -dx * k, -dz * k); this.nudge(b, dx * k, dz * k); } }
     for (const e of [...L]) {
-      if (!e.alive) continue; e.t += dt; e.cd -= dt; if (e.ward > 0) e.ward -= dt; if (e.st && R() < dt * 3 * Math.min(6, e.st)) G.fx.spray(this.center(e, t1), 1, 2, MINT, .05, null, 0, .3);
+      if (!e.alive) continue; e.t += dt; e.cd -= dt; if (e.ward > 0) e.ward -= dt; if (e.tg > 0) e.tg -= dt; if (e.st && R() < dt * 3 * Math.min(6, e.st)) G.fx.spray(this.center(e, t1), 1, 2, MINT, .05, null, 0, .3);
       if (e.flash > 0 && (e.flash -= dt) <= 0) e.m.traverse(o => { if (o.isMesh && !o.userData.gh) o.material = o.userData.mat; });
       if (e.net) { if (e.mark > 0) e.mark -= dt; this.puppet(e, dt); e.m.position.copy(e.pos); e.m.rotation.y = e.yaw; continue; }
       const lu = GE?.lure(e), at = lu || P.pos, eye = lu ? lp.set(lu.x, lu.y + 1, lu.z) : eye0, dx = at.x - e.pos.x, dz = at.z - e.pos.z, d = Math.hypot(dx, dz) || 1, dy = at.y - e.pos.y; let q = e.lit && !e.T.boss && e.type !== 'brute' ? dt * .74 : dt; if (e.slow > 0) { e.slow -= dt; q = dt * .35; if (R() < dt * 8) G.fx.spray(this.center(e, t1), 1, 1.2, '#bfeaff', .06, null, 2); }
@@ -101,6 +106,7 @@ export class Enemies {
       if (dead) { this.shots.splice(i, 1); continue; } m.makeScale(s.r, s.r, s.r).setPosition(s.p); this.im.setMatrixAt(n++, m); }
     this.im.count = n; this.im.instanceMatrix.needsUpdate = true;
     n = 0; for (const e of L) if (e.ward > 0 && n < 24) { const r = (e.type === 'sluice' ? 1.2 : e.type === 'hook' ? .95 : e.type === 'brute' ? .95 : e.type === 'pincer' ? .82 : .62) * e.s; this.sh.setMatrixAt(n++, m.makeScale(r, r, r).setPosition(this.center(e, t1))); } this.sh.count = n; this.sh.instanceMatrix.needsUpdate = true; this.sh.material.uniforms.t.value = G.time % 100;
+    n = 0; for (const e of L) if (e.tg > 0 && e.alive && n < 24) { this.center(e, t1); const d = t1.distanceTo(G.fx.cam.position), a = Math.max(0, 1 - (G.time - e.tg0) * 5), s = Math.max(d * .07, Math.min(3.4, (e.T.boss ? e.T.R * .8 : e.T.r * 1.7) * (e.T.boss ? 1 : e.s))) * (1 + a * 1.4) * (e.tg < .5 ? e.tg * 2 : 1); this.tm.setMatrixAt(n++, m.compose(t1, G.fx.cam.quaternion, sv.set(s, s, s))); } this.tm.count = n; this.tm.instanceMatrix.needsUpdate = true;
     this.lk.count = this.nl; this.lk.instanceMatrix.needsUpdate = true; if (this.lk.instanceColor) this.lk.instanceColor.needsUpdate = true;
     n = 0; for (const e of L) { if (e.T.boss || n >= 64) continue; const g = ground(e.pos.x, e.pos.z, -9), h = e.pos.y - g; if (h > 7 || g < G.water) continue; const w = (e.type === 'sluice' ? 1.9 : e.type === 'brute' ? 4.3 : e.type === 'lantern' ? 1.2 : e.type === 'giant' ? 2.3 : e.T.inst ? 1.05 : 1.5) * (1 - h * .09); this.bl.setMatrixAt(n++, m.makeScale(w, 1, w).setPosition(e.pos.x, g + .015, e.pos.z)); } this.bl.count = n; this.bl.instanceMatrix.needsUpdate = true;
   }

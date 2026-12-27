@@ -26,6 +26,8 @@ export const ARMS = [
   { id: 'w_moon', slot: 2, kd: '限時武器', tmp: 1, name: '滿月砲', note: '只有 30 發，打完就沒了', dmg: 480, rate: .85, mag: 30, reload: 1, spread: .004, ads: 0, kick: .07, pel: 1, lob: 5.5, moon: 1, xh: 1, pos: [.15, -.17, -.62], aim: [0, -.14, -.34], sfx: 'moon', far: 80, rng: 60, af: 45, proc: .5, heat: 1, noise: 30 },
   { id: 'w_gate', slot: 1, kd: '霰彈槍', c: 900, salt: 1800, lv: 18, name: '潮閘槍', note: '一發水浪把眼前整群推開，也能打斷攻擊和嚎叫。只有兩發，傷害低，用來脫身而不是清場', dmg: 32, rate: .5, mag: 2, reload: 1.7, spread: .03, ads: .02, kick: .06, pel: 1, gush: 9, xh: 1, pos: [.14, -.17, -.62], aim: [0, -.130, -.34], sfx: 'gate', far: 9, rng: 9, af: 6, proc: .5, heat: .5, noise: 22 },
   { id: 'w_saw', slot: 0, kd: '穿透槍', c: 1000, salt: 2000, lv: 28, name: '鋸盤槍', note: '鋸片貫穿一整排，碰到地板會貼地滑行。打低鋸斷兩條腿，只能慢慢爬；機械被鋸到會慢 2 秒', dmg: 62, rate: .36, mag: 14, reload: 2.1, spread: .008, ads: .002, kick: .028, auto: 1, pel: 1, saw: 8, xh: 1, pos: [.14, -.17, -.62], aim: [0, -.106, -.32], sfx: 'saw', far: 34, rng: 34, af: 26, proc: .35, heat: .4, noise: 19 },
+  { id: 'w_signal', slot: 1, kd: '重擊手槍', c: 900, salt: 1800, lv: 20, name: '信號左輪', note: '六發，每發都很重。打中的敵人會被標記 5 秒，這段時間全隊對牠的傷害多三成', dmg: 88, rate: .5, mag: 6, reload: 2.3, spread: .004, ads: .001, kick: .055, pel: 1, tag: 5, xh: 1, tr: [.06, [3, .75, .4]], pos: [.14, -.16, -.62], aim: [0, -.101, -.36], sfx: 'signal', far: 110, rng: 80, af: 60, proc: .5, heat: .4, noise: 24 },
+  { id: 'w_anchor', slot: 2, kd: '爆破弩', c: 1100, salt: 2200, lv: 24, name: '定錨弩', note: '炸釘會釘在敵人身上，換彈或打完五根時一起炸。同一隻釘越多越痛，釘在弱點更痛，也不會炸到自己', dmg: 62, rate: .44, mag: 5, reload: 1.9, spread: .004, ads: 0, kick: .03, auto: 1, pel: 1, nail: 2.6, xh: 1, pos: [.14, -.17, -.62], aim: [0, -.104, -.32], sfx: 'anchor', far: 60, rng: 60, af: 45, proc: .6, heat: .4, noise: 16 },
 ];
 export const SLOT = ['主武器', '副武器', '特殊武器'], BASE = ARMS.slice(0, 3), byId = id => ARMS.find(a => a.id === id);
 // 存檔裡的裝備放回現在的槍位：槍換過槍位也不會放錯；同一個槍位有兩把時留前面那把
@@ -36,6 +38,7 @@ export const ITEMS = {
   tur: { n: '哨戒砲塔', im: 'c_sentry', c: 500, max: 2, key: 'KeyQ', d: '放在身前，自動射擊 30 秒' } };
 const LIFE = 30, SELF = 3.2, SPEED = 27, FALL = 14;
 
+import { makeNail, stack } from './nail.js';
 export function makeArms(G, api) {
   const { P, $, big, scene, cam, TOUCH } = api, SY = () => api.sys(), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; }, img = (n, a = '') => { const m = new Image(); m.alt = a; m.src = `ui/${n}.webp`; return m; };
   const X = { med: 0, tur: 0, open: false, list: [] }, own = new Set(), bombs = [], pool = { shell: [], net: [], moon: [] }, guns = X.list; let backTo = null, arW = -1, racks = [], tab = 0, sel = null;
@@ -44,7 +47,7 @@ export function makeArms(G, api) {
   // ── 開局與存檔 ──
   X.save = () => ({ own: [...own], eq: api.guns.map(g => g.tmp ? backTo.id : g.id), med: X.med, tur: X.tur, ar: Math.round(P.ar || 0) });
   X.begin = s => { X.off(); own.clear(); for (const id of s?.own || []) if (byId(id)) own.add(id); const n = (v, m) => clamp(Math.round(+v) || 0, 0, m); X.med = n(s?.med, ITEMS.med.max); X.tur = n(s?.tur, ITEMS.tur.max); P.ar = n(s?.ar, 50); arW = -1; fit(s?.eq, [...own]).forEach((id, i) => api.mount(byId(id) || BASE[i])); shown(); };
-  X.off = () => { for (const b of bombs) { b.o.visible = false; pool[b.k].push(b.o); } bombs.length = 0; for (const b of discs) { b.o.visible = false; spare.push(b.o); } discs.length = 0; X.clear(); if (X.open) X.close(true); };
+  X.off = () => { for (const b of bombs) { b.o.visible = false; pool[b.k].push(b.o); } bombs.length = 0; for (const b of discs) { b.o.visible = false; spare.push(b.o); } discs.length = 0; NL.off(); X.clear(); if (X.open) X.close(true); };
   X.has = a => !a.c || own.has(a.id);
 
   // ── 拋射的砲彈 ──
@@ -63,6 +66,9 @@ export function makeArms(G, api) {
     for (const e of [...G.en.list]) { const d = Math.max(0, G.en.center(e, t1).distanceTo(c) - (e.T.boss ? e.T.R : e.T.r * .5)); if (d > b.r) continue; const dm = b.dm * (1 - d / b.r * .55); n++; first ||= [{ e }, dm]; const l = Math.hypot(e.pos.x - c.x, e.pos.z - c.z) || 1; G.en.nudge(e, (e.pos.x - c.x) / l * .3, (e.pos.z - c.z) / l * .3); G.en.damage(e, dm, e.pos); }
     if (n) { api.hit(); SY().proc(b.s, ...first); } const d = t2.copy(P.pos).setY(P.pos.y + .8).distanceTo(c); if (d < self) G.hurt((mo ? 30 : 20) * (1 - d / self * .6), c, mo ? '自己的滿月砲' : '自己的深水炸彈');
   };
+
+  // ── 炸釘 ──
+  const NL = X.nails = makeNail(G, api);
 
   // ── 鋸片：平飛穿過整排，碰到地板改成貼地滑行，撞牆就卡住 ──
   const discs = X.discs = [], spare = [], DISC = 48, blade = () => { const g = new THREE.Group(), m = G.models.w_saw.getObjectByName('bolt').clone(true); m.position.set(0, 0, 0); m.traverse(x => { if (x.isMesh) { x.material = G.kit; x.castShadow = false; } }); m.scale.multiplyScalar(2.7); g.add(m); g.visible = false; scene.add(g); return g; }; for (let i = 0; i < 6; i++) spare.push(blade());
@@ -90,7 +96,7 @@ export function makeArms(G, api) {
 
   // ── 每格 ──
   X.update = dt => {
-    fly(dt);
+    fly(dt); NL.update(dt);
     for (let i = bombs.length - 1; i >= 0; i--) { const b = bombs[i], L = b.v.length() * dt; b.t += dt; t1.copy(b.v).normalize(); const h = G.en.ray(b.p, t1, L, .12), w = W.rayWorld(b.p, t1, L + .05), s = h ? h.t : w; let hit = !!h || w < L + .04; b.p.addScaledVector(t1, Math.min(L, s)); if (b.p.y < G.water) { b.p.y = G.water; hit = true; G.fx.spray(b.p, 10, 6, '#e8f4ee', .07); } if (b.t > 4) hit = true;
       if (hit) { b.o.visible = false; pool[b.k].push(b.o); bombs.splice(i, 1); boom(b); continue; } b.v.y -= (b.k === 'moon' ? 3 : FALL) * dt; b.o.position.copy(b.p); b.o.lookAt(t2.copy(b.p).add(b.v)); if (b.k === 'moon') { b.o.children[0].rotation.set(b.t * 3, b.t * 5, 0); if (R() < dt * 60) G.fx.spray(b.p, 1, .8, PALE, .07, null, 0, .5); } else if (R() < dt * 50) G.fx.puff(b.p, .1, .3, .35, '#cfd6d2', .3, 0, .2); }
     for (let i = guns.length - 1; i >= 0; i--) {
@@ -102,7 +108,7 @@ export function makeArms(G, api) {
   };
 
   // ── 換槍櫃 ──
-  X.setup = st => { const g = new THREE.Group(); racks.push({ o: st.o, g, m: ARMS.filter(a => !a.tmp).map(a => { const i = ARMS.filter(b => b.slot === a.slot).indexOf(a); const c = G.models[a.id].clone(true); c.traverse(o => { if (/^hand/.test(o.name)) o.visible = false; if (o.isMesh) { o.material = G.wm; o.castShadow = false; } }); c.scale.setScalar(1.02); c.rotation.set(0, Math.PI / 2, 0); c.position.set((i % 2 ? .5 : -.5) * 1.06 - .05, 2.06 - a.slot * .62 - (i >> 1) * .29, .06); g.add(c); return [a, c]; }) }); st.o.add(g); shown(); };
+  X.setup = st => { const g = new THREE.Group(); racks.push({ o: st.o, g, m: ARMS.filter(a => !a.tmp).map(a => { const S = ARMS.filter(b => b.slot === a.slot && !b.tmp), i = S.indexOf(a), w = S.length > 4 ? 3 : 2, k = w > 2 ? .74 : 1.02; const c = G.models[a.id].clone(true); c.traverse(o => { if (/^hand/.test(o.name)) o.visible = false; if (o.isMesh) { o.material = G.wm; o.castShadow = false; } }); c.scale.setScalar(k); c.rotation.set(0, Math.PI / 2, 0); c.position.set((i % w - (w - 1) / 2) * (w > 2 ? .72 : 1.06) - .05 * k, 2.06 - a.slot * .62 - (i / w | 0) * .29, .06); g.add(c); return [a, c]; }) }); st.o.add(g); shown(); };
   const shown = () => racks.forEach(r => r.m.forEach(([a, c]) => { c.visible = api.guns[a.slot] !== a; })); // 拿走的那把從櫃子上消失
   const TAB = [...SLOT, '投擲物', '技能', '道具'], cost = a => a.c || 0, open = a => !a.lv || SY().open(a.lv);
   // 滿月砲：打倒母機才掉，暫時放進 3 號槍位
@@ -111,7 +117,7 @@ export function makeArms(G, api) {
   X.real = i => api.guns[i].tmp ? backTo : api.guns[i];
   X.shop = () => { if (G.state !== 'play' || P.down) return; X.open = true; tab = api.gun(); sel = api.guns[tab]; api.freeze(true); A.play('door', .4, 1.4); api.show('shop'); draw(); };
   X.close = quiet => { if (!X.open) return; X.open = false; api.freeze(false, quiet); };
-  const magN = a => a.tmp ? a.mag : SY().mag(a.slot, a.mag), dps = a => { const s = SY(), g = a.slot, m = magN(a), q = a.burst ? (a.rate + (a.burst - 1) * .062) / a.burst : a.rate; return Math.round(a.dmg * a.pel * GM[s.gl[g]] * m / (m * q + (a.tmp ? 0 : a.reload) + (a.spin || 0))); }, num = v => v.toLocaleString();
+  const magN = a => a.tmp ? a.mag : SY().mag(a.slot, a.mag), dps = a => { const s = SY(), g = a.slot, m = magN(a), q = a.burst ? (a.rate + (a.burst - 1) * .062) / a.burst : a.rate; return Math.round(a.dmg * a.pel * GM[s.gl[g]] * m / (m * q + (a.tmp ? 0 : a.reload) + (a.spin || 0)) * (a.nail ? stack(m) : 1)); }, num = v => v.toLocaleString();
   const ROW = [['每秒傷害（打一台，含換彈）', dps, 1, num], ['彈匣', magN, 1, num], ['換彈', a => a.reload, -1, v => `${v.toFixed(1)} 秒`], ['有效射程', a => a.rng, 1, v => `${v} 公尺`], ['移動速度', a => a.spd || 1, 1, v => `${v * 100}%`]];
   const buyGun = a => { const s = SY(); if (api.guns[a.slot] === a) return X.close(); if (!X.has(a)) { if (!open(a) || s.scrap < a.c) { A.play('err', .5); return; } s.scrap -= a.c; if (a.c) G.goal.broke('nobuy'); own.add(a.id); } api.mount(a, true); shown(); A.play('ok', .6, 1.2); X.close(); big(a.name, `${a.slot + 1} 號槍換好了`); };
   const has = k => k === 'ar' ? Math.ceil(P.ar || 0) : X[k], buyItem = k => { const s = SY(), i = ITEMS[k]; if (has(k) >= i.max || (k === 'ar' && arW === G.wave) || s.scrap < i.c) { A.play('err', .5); return; } s.scrap -= i.c; G.goal.broke('nobuy'); if (k === 'ar') { P.ar = 50; arW = G.wave; } else X[k]++; A.play('pick', .6, 1.1); draw(); };
