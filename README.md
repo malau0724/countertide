@@ -50,6 +50,6 @@ npx serve .
 - `index.html`、`js/`：遊戲本體，Three.js 0.170.0 從 CDN 載入
 - `models.bin`、`more.bin`、`port.bin`、`horde.bin`、`vill.bin`、`ferry.bin`、`wind.bin`、`tunnel.bin`：壓縮後的 3D 模型，由 `tools/` 的 Blender 腳本產生
 - `tex/`、`ui/`、`sfx/`：貼圖、介面圖示、音效
-- `tools/`：建模腳本與自動測試，玩遊戲用不到
+- `tools/`：建模腳本與自動測試，玩遊戲用不到。改過畫面文字後要跑一次 `node tools/fonts.mjs`，把新字加進字型連結
 
 素材來源與授權在 `CREDITS.md`。進度存在各自的瀏覽器裡，換裝置不會跟著走。
