@@ -44,7 +44,7 @@ export function makeGoals(G, api) {
   X.flush = save; X.count = () => { roll(); return sv.done.length; }; X.got = () => sv.got.length; X.sv = sv; X.list = () => { roll(); return L; };
   const row = (t, n, max, ok, xp) => { const d = el('div', 'gl' + (ok ? ' ok' : '')), i = el('i'), b = el('b'); b.style.width = Math.min(1, n / max) * 100 + '%'; i.append(b); d.append(el('strong', '', t), el('em', '', ok ? '完成' : max > 1 ? `${n.toLocaleString()}／${max.toLocaleString()}` : ''), i, el('small', '', `經驗 +${xp.toLocaleString()}`)); return d; };
   X.draw = () => {
-    roll(); const alive = sv.last === day || sv.last === yest() ? sv.streak : 0; $('gd').replaceChildren(...L.map((q, i) => row(q[1], sv.p[i] || 0, q[2], sv.done.includes(i), XP[i]))); $('gs').textContent = sv.done.length === 3 ? `今天全部完成，已經連續 ${alive} 天。明天換新的三項。` : `三項都完成再加 ${BONUS.toLocaleString()} 經驗。${alive ? `目前連續 ${alive} 天。` : ''}`;
+    roll(); const alive = sv.last === day || sv.last === yest() ? sv.streak : 0; $('gdl').replaceChildren(...L.map((q, i) => row(q[1], sv.p[i] || 0, q[2], sv.done.includes(i), XP[i]))); $('gs').textContent = sv.done.length === 3 ? `今天全部完成，已經連續 ${alive} 天。明天換新的三項。` : `三項都完成再加 ${BONUS.toLocaleString()} 經驗。${alive ? `目前連續 ${alive} 天。` : ''}`;
     $('gan').textContent = `成就 ${sv.got.length}／${ACH.length}`; $('ga').replaceChildren(...[...ACH].sort((a, b) => sv.got.includes(a[0]) - sv.got.includes(b[0])).map(a => { const d = row(a[1], Math.min(a[3], sv.a[a[5]] || 0), a[3], sv.got.includes(a[0]), a[4]); d.children[1].after(el('span', '', a[2])); return d; }));
   };
   X.menu = () => { $('gln').textContent = `${X.count()}／3`; };
