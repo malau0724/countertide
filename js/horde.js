@@ -195,7 +195,7 @@ export function makeHorde(G, api) {
   H.arrive = t => { if (intro[t]) seen(t, ...intro[t]); if (t === 'giant') { A.bell(3); G.shake(.3); } };
   const intro = { runner: ['奔屍', '會跑、會撲，優先打'], bloater: ['脹屍', '靠近會炸，在屍群裡打爆牠'], howler: ['嚎屍', '嚎叫會引來更多，快打斷'], giant: ['沉鐘上岸了', '打正面圓窗，或繞到背後打氣瓶'] };
   H.build = w => { // 每波的安排：散步、湧入、散步、湧入……
-    const m = MANY[nx()], df = [.8, 1, 1.12][G.cfg.diff] * m, sN = w < 2 ? 1 : w < 5 ? 2 : 3, sz = Math.round((11 + Math.min(w, 14) * 2.6) * df), tr = Math.round((10 + w * 2.6) * df / sN), L = [], sp = [];
+    const m = MANY[nx()], df = [.8, 1, 1.12][G.cfg.diff] * m * G.wk.num, sN = w < 2 ? 1 : w < 5 ? 2 : 3, sz = Math.round((11 + Math.min(w, 14) * 2.6) * df), tr = Math.round((10 + w * 2.6) * df / sN), L = [], sp = [];
     for (let i = 0; i < (w < 3 ? 0 : Math.round((1 + (w - 3 >> 1)) * m)); i++) sp.push('bloater'); for (let i = 0; i < (w < 4 ? 0 : 1 + (w > 6 ? 1 : 0) + (nx() > 1 ? 1 : 0)); i++) sp.push('howler'); const g = w === 5 ? 1 : w === LAST ? 2 : w > LAST && w % 2 ? 1 + (w > 11 ? 1 : 0) : 0; let last = -1;
     for (let i = 0; i < sN; i++) { const S = G.sides(); let s; do s = R() * S.length | 0; while (s === last && S.length > 1); last = s; L.push({ k: 't', n: tr, sp: [] }, { k: 's', n: sz, side: S[s], sp: [] }); } sp.forEach((t, i) => L[(i * 2 + 1) % L.length].sp.push(t)); if (g) { L[L.length - 1].sp.push('giant'); if (g > 1) L[1].sp.push('giant'); } H.total = L.reduce((a, p) => a + p.n + p.sp.length, 0); return L; };
   H.left_ = () => plan.reduce((a, p) => a + p.n + p.sp.length, 0) + (ph ? ph.n + ph.sp.length : 0) + alive();

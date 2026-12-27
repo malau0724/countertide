@@ -22,7 +22,7 @@ export function makeSys(G, api) {
   // ── 等級 ──
   const pr = S.prog = { lv: 1, xp: 0, pr: 0, cls: 'guard', skin: 0, ...store.get('prog', {}) }; let runXp = 0, gotLv = 0;
   S.open = l => !!G.cfg.free || pr.pr > 0 || pr.lv >= l; S.skinOpen = i => SKIN[i].lv === 99 ? pr.pr > 0 : S.open(SKIN[i].lv);
-  S.addXp = n => { n = Math.round(n); runXp += n; pr.xp += n; while (pr.lv < 55 && pr.xp >= need(pr.lv)) { pr.xp -= need(pr.lv); pr.lv++; gotLv++; const u = !G.cfg.free && [...CLASS, ...SKIN, ...api.unlocks()].find(x => x.lv === pr.lv); if (G.state !== 'end') G.later(1.6, () => big(`等級 ${pr.lv}`, u ? `解鎖「${u.n}」` : '')); } if (pr.lv >= 55) pr.xp = Math.min(pr.xp, need(55)); store.set('prog', pr); };
+  S.addXp = n => { n = Math.round(n * (G.wk?.i ? 1.25 : 1)); runXp += n; pr.xp += n; while (pr.lv < 55 && pr.xp >= need(pr.lv)) { pr.xp -= need(pr.lv); pr.lv++; gotLv++; const u = !G.cfg.free && [...CLASS, ...SKIN, ...api.unlocks()].find(x => x.lv === pr.lv); if (G.state !== 'end') G.later(1.6, () => big(`等級 ${pr.lv}`, u ? `解鎖「${u.n}」` : '')); } if (pr.lv >= 55) pr.xp = Math.min(pr.xp, need(55)); store.set('prog', pr); };
   S.prestige = () => { if (pr.lv < 55) return; pr.pr++; pr.lv = 1; pr.xp = 0; store.set('prog', pr); };
   // 同一段分數只換一次經驗，重試不會重複領
   S.pay = (sc, win) => { S.addXp(Math.max(0, sc - S.paid) / 6 * (win ? 1.5 : 1)); S.paid = sc; const k = api.key(), r = store.get(k, null); if (r?.sys) { r.sys.paid = sc; store.set(k, r); } };
@@ -35,21 +35,20 @@ export function makeSys(G, api) {
     S.skin();
   };
   S.maxHp = () => S.perks.salt ? 50 : 0; S.dmg = i => GM[S.gl[i]] * (S.pow.one > 0 ? 4 : 1); S.mag = (i, m) => Math.round(m * (1 + .25 * S.gl[i])); S.rel = () => S.perks.rush ? .6 : 1; S.free = () => S.pow.full > 0;
-  S.gain = (n, at) => { n = Math.round(n * (S.pow.twice > 0 ? 2 : 1)); S.scrap += n; S.gainT = .5; return n; };
+  S.gain = (n, at) => { n = Math.round(n * (S.pow.twice > 0 ? 2 : 1) * G.wk.part); S.scrap += n; S.gainT = .5; return n; };
   // ── 掉落物 ──
   const spr = n => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: icon[n] ||= Object.assign(new THREE.TextureLoader().load(`ui/${n}.webp`), { colorSpace: THREE.SRGBColorSpace }), transparent: true, depthWrite: false, color: '#ffffff' })); m.scale.setScalar(.95); return m; };
   const put = (k, p, life, o, extra) => { o.position.copy(p); scene.add(o); S.items.push({ k, o, p: p.clone(), life, t: R() * 6, ...extra }); };
   const drop = i => { const it = S.items[i]; scene.remove(it.o); if (it.k === 'pow') it.o.material.dispose(); if (it.glow) { scene.remove(it.glow); } S.items.splice(i, 1); };
   S.dropPow = p => { const k = ['full', 'one', 'twice', 'bolt'][R() * (G.mode === 'horde' ? 4 : 3) | 0]; put('pow', p, 20, spr('d_' + k), { pow: k }); };
   // 滿月砲：打倒母機才掉，每位隊友各拿各的
-  // 母機進不去的地圖（海底隧道）：頭目波的第一台蟄伏代替牠掉滿月砲
-  S.boss = e => { if (e.type === 'dredger') return true; if (G.mode !== 'wave' || !G.bossW || G.mp.swap?.dredger !== e.type || S.mw === G.wave) return false; S.mw = G.wave; return true; };
-  S.dropMoon = c => { const [x, z] = G.land(c.x, c.z), o = G.models.w_moon.clone(true); o.traverse(m => { if (/^hand/.test(m.name)) m.visible = false; if (m.isMesh && !m.userData.keep) m.material = api.gunMat(); }); o.scale.setScalar(1.5); put('moon', t1.set(x, W.ground(x, z, 0) + 1, z), 75, o, { glow: beam(x, W.ground(x, z, 0), z, '#fff0cf', 1.6) }); G.later(1.6, () => { big(G.mp.swap?.dredger ? '蟄伏掉了滿月砲' : '母機掉了滿月砲', '白色光柱的位置'); }); };
+  S.boss = e => { if (e.T.boss) S.bn = e.T.name; return !!e.T.boss; };
+  S.dropMoon = c => { const [x, z] = G.land(c.x, c.z), o = G.models.w_moon.clone(true); o.traverse(m => { if (/^hand/.test(m.name)) m.visible = false; if (m.isMesh && !m.userData.keep) m.material = api.gunMat(); }); o.scale.setScalar(1.5); put('moon', t1.set(x, W.ground(x, z, 0) + 1, z), 75, o, { glow: beam(x, W.ground(x, z, 0), z, '#fff0cf', 1.6) }); G.later(1.6, () => { big(`${S.bn}掉了滿月砲`, '白色光柱的位置'); }); };
   S.PTS = { pincer: 30, lantern: 40, sluice: 120, roller: 35, tender: 90, spotter: 80, hook: 70, brute: 260, dredger: 800 };
   S.kill = (e, crit) => {
-    const c = G.en.center(e, new V()), d = c.distanceTo(P.pos), Z = e.T.inst, pts = S.PTS[e.type] ?? e.T.sc; const got = S.gain(pts + (crit ? 10 : 0));
+    const c = G.en.center(e, new V()), d = c.distanceTo(P.pos), Z = e.T.inst, pts = e.T.boss ? 800 : S.PTS[e.type] ?? e.T.sc; const got = S.gain(pts + (crit ? 10 : 0));
     if (e.cut || (d < 8 && P.hp < P.max && R() < (Z ? e.type === 'giant' ? 1 : .15 : .75))) put('hp', c, 12, G.models.s_cell.clone(true)); if (crit && R() < (Z ? .05 : .28)) { const o = G.models.buoy.clone(true); put('mine', c, 14, o); }
-    if (S.boss(e)) S.dropMoon(c); S.fresh++; const every = Z ? 60 : 16, wait = Z ? 16 : 6; if (e.type === 'dredger' || (S.fresh > wait && R() < (S.fresh - wait) / every * .35)) { S.fresh = 0; if (e.type === 'dredger') { const [x, z] = G.land(c.x, c.z); c.set(x, W.ground(x, z) + 1.5, z); } S.dropPow(c); } return got;
+    if (S.boss(e)) S.dropMoon(c); S.fresh++; const every = Z ? 60 : 16, wait = Z ? 16 : 6; if (e.T.boss || (S.fresh > wait && R() < (S.fresh - wait) / every * .35)) { S.fresh = 0; if (e.T.boss) { const [x, z] = G.land(c.x, c.z); c.set(x, W.ground(x, z) + 1.5, z); } S.dropPow(c); } return got;
   };
   const beamG = new THREE.CylinderGeometry(.16, .5, 9, 14, 1, true).translate(0, 4.5, 0), beamT = (() => { const c = document.createElement('canvas'); c.width = 1; c.height = 64; const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, '#000'); q.addColorStop(1, '#fff'); g.fillStyle = q; g.fillRect(0, 0, 1, 64); return new THREE.CanvasTexture(c); })();
   const beam = (x, y, z, c, s = 1) => { const m = new THREE.Mesh(beamG, new THREE.MeshBasicMaterial({ color: c, map: beamT, transparent: true, opacity: (G.cfg.gfx ? .5 : .26) * (G.mode === 'night' || G.mode === 'horde' ? .34 : G.mode === 'raid' ? .6 : 1), blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.position.set(x, y, z); m.scale.set(s, 1, s); scene.add(m); return m; };
@@ -57,7 +56,7 @@ export function makeSys(G, api) {
   // ── 機台 ──
   const label = (s, extra = '') => ({ s, extra }), full = [null, null, null];
   S.info = st => {
-    const g = api.gun(), k = st.id;
+    const g = api.gun(), k = st.id; if (k === 'ev') return G.ev.info();
     if (PERK[k]) { const p = PERK[k]; return S.perks[k] ? { t: p.n, d: '已經喝過了' } : { t: p.n, d: p.d, c: p.c }; }
     if (k === 'rack') return { t: '換槍櫃', d: G.mode === 'wave' || G.mode === 'horde' ? '換槍、換技能，買道具與砲塔' : '換槍、換技能，買道具', c: 0 };
     if (k === 'forge') { const l = S.gl[g]; return l > 2 ? { t: `${api.guns[g].name} 3 級`, d: '已經是最高級' } : { t: `鍛造「${api.guns[g].name}」到 ${l + 1} 級`, d: `傷害 ×${GM[l + 1]}，彈匣加大`, c: FORGE[l] }; }
@@ -65,7 +64,7 @@ export function makeSys(G, api) {
     return S.gate > 0 ? { t: '潮閘', d: `蓄水中，${Math.ceil(S.gate)} 秒` } : { t: '潮閘', d: '放水沖走下層的敵人，自己要站高', c: 0 };
   };
   S.use = st => {
-    st ||= S.near; if (!st) return false; if (st.id === 'rack') { api.shop(); return true; } const i = S.info(st), g = api.gun(); if (i.c === undefined || i.c > S.scrap) { A.play('err', .5); return false; } S.scrap -= i.c; G.goal.broke('nobuy'); const k = st.id;
+    st ||= S.near; if (!st) return false; if (st.id === 'rack') { api.shop(); return true; } if (st.id === 'ev') { if (G.ev.use()) st.act = 1; else A.play('err', .5); return true; } const i = S.info(st), g = api.gun(); if (i.c === undefined || i.c > S.scrap) { A.play('err', .5); return false; } S.scrap -= i.c; G.goal.broke('nobuy'); const k = st.id;
     if (PERK[k]) { S.perks[k] = 1; if (k === 'salt') { P.max += 50; P.hp = P.max; } A.play('pick', .7, .9); A.play('door', .4, 1.5); big(PERK[k].n, PERK[k].d); }
     else if (k === 'forge') { S.gl[g]++; st.act = 1; A.play('bigboom', .35, 1.6); G.later(.35, () => { A.play('hit2', .8, .6); G.fx.spray(t1.copy(st.pos).setY(st.pos.y + 1.2), 18, 5, CORAL, .05); }); api.refill(g); big(`${api.guns[g].name} ${S.gl[g]} 級`, `傷害 ×${GM[S.gl[g]]}`); }
     else if (k === 'mod') { const o = Object.keys(MOD).filter(m => m !== S.gm[g]); S.gm[g] = o[R() * o.length | 0]; A.play('zap', .6, 1.3); big(MOD[S.gm[g]].n, MOD[S.gm[g]].d); }
@@ -77,11 +76,11 @@ export function makeSys(G, api) {
   S.proc = (g, h, dm, end) => {
     const m = S.gm[g]; if (!m || R() > api.guns[g].proc) return; const c = G.en.center(h.e, new V());
     if (m === 'volt') { api.chain(h.e, dm * clamp(54 / api.guns[g].dmg, .25, 3), 3); return; }
-    for (const e of G.en.list) { if (e.type === 'dredger' ? e !== h.e : G.en.center(e, t1).distanceTo(c) > 4) continue; if (m === 'frost') { if (e.type !== 'dredger') e.slow = 3; } else { e.burn = 4; e.bd = 16 * GM[S.gl[g]] * (1 + G.wave * .08); } }
+    for (const e of G.en.list) { if (e.T.boss ? e !== h.e : G.en.center(e, t1).distanceTo(c) > 4) continue; if (m === 'frost') { if (!e.T.boss) e.slow = 3; } else { e.burn = 4; e.bd = 16 * GM[S.gl[g]] * (1 + G.wave * .08); } }
     if (m === 'frost') { G.fx.spray(c, 14, 4, '#bfeaff', .07); A.play('zap', .35, 2); } else { G.fx.puff(c, .8, 1.4, .4, '#ff7a30', .5, 1); A.play('thrust', .3, 1.4, 0, .25); }
   };
   // ── 倒下時復活 ──
-  S.revive = () => { if (!S.perks.ginger) return false; delete S.perks.ginger; P.hp = P.max * .6; P.inv = 2.5; G.fx.boom(t1.copy(P.pos).setY(P.pos.y + .5), 6, MINT); A.play('bigboom', .8, 1.3); G.shake(.8); big('重生薑汁', '又站起來了'); for (const e of [...G.en.list]) if (e.type !== 'dredger' && e.pos.distanceTo(P.pos) < 7) G.en.damage(e, 260, e.pos); return true; };
+  S.revive = () => { if (!S.perks.ginger) return false; delete S.perks.ginger; P.hp = P.max * .6; P.inv = 2.5; G.fx.boom(t1.copy(P.pos).setY(P.pos.y + .5), 6, MINT); A.play('bigboom', .8, 1.3); G.shake(.8); big('重生薑汁', '又站起來了'); for (const e of [...G.en.list]) if (!e.T.boss && e.pos.distanceTo(P.pos) < 7) G.en.damage(e, 260, e.pos); return true; };
   // ── 撤離 ──
   const PAD = new V(22, 0, 26); let craft, ringM;
   const evacOff = () => { S.evac = null; if (craft) craft.visible = false; if (ringM) ringM.visible = false; };
@@ -111,7 +110,7 @@ export function makeSys(G, api) {
       if (d < 1.1 && Math.abs(P.pos.y + .8 - it.p.y) < 1.8) { if (it.k === 'hp') { P.hp = Math.min(P.max, P.hp + 12 * (G.DIFF[G.cfg.diff].p || 1)); A.play('pick', .3, 1.6); } else if (it.k === 'mine') { api.mine(); A.play('pick', .35, 1.2); } else { const w = POW[it.pow]; S.pow[it.pow] = w.t; if (it.pow === 'bolt') G.horde.strike(); if (it.pow === 'full') { P.hp = P.max; api.refill(); } big(w.n, w.d); A.play('ok', .7, 1.2); } drop(i); continue; }
       if (it.life <= 0) drop(i);
     }
-    if (P.slide > 0 && S.perks.float) for (const e of [...G.en.list]) if (e.type !== 'dredger' && e.type !== 'lantern' && e.sl !== P.slN && Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < 1.7 && Math.abs(e.pos.y - P.pos.y) < 1.2) { e.sl = P.slN; G.en.nudge(e, P.vel.x * .09, P.vel.z * .09); G.en.damage(e, 80 * (1 + G.wave * .09), e.pos); A.play('hit2', .5, 1.1); }
+    if (P.slide > 0 && S.perks.float) for (const e of [...G.en.list]) if (!e.T.boss && e.type !== 'lantern' && e.sl !== P.slN && Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < 1.7 && Math.abs(e.pos.y - P.pos.y) < 1.2) { e.sl = P.slN; G.en.nudge(e, P.vel.x * .09, P.vel.z * .09); G.en.damage(e, 80 * (1 + G.wave * .09), e.pos); A.play('hit2', .5, 1.1); }
     if (S.evac) evac(dt);
   };
   // ── 介面 ──
@@ -123,7 +122,7 @@ export function makeSys(G, api) {
     { const cn = !!(G.co?.on && G.co.near), bn = !cn && !!G.board?.near; $('pkb').style.width = (cn ? G.co.lift() : bn ? G.board.k() : 0) * 100 + '%'; $('prm').classList.toggle('lift', cn || bn); }
     const e = S.evac, ev = $('evb'); ev.hidden = !e; if (e) { $('evt').textContent = e.land ? (e.hold > 0 ? '登艇中' : `撤離艇 ${Math.max(0, Math.ceil(65 - e.t))} 秒後離開`) : `撤離艇 ${Math.ceil(35 - e.t)} 秒後抵達`; $('evh').style.width = (e.land ? e.hold / 2.5 : e.t / 35) * 100 + '%'; }
   };
-  S.radar = (rc, k) => { const q = (x, z, c, r) => { x = (x - P.pos.x) * k; z = (z - P.pos.z) * k; const d = Math.hypot(x, z), h = 130; if (d > h) { x *= h / d; z *= h / d; } rc.fillStyle = c; rc.beginPath(); rc.moveTo(x, z - r); rc.lineTo(x + r, z); rc.lineTo(x, z + r); rc.lineTo(x - r, z); rc.fill(); }; for (const s of G.stations) q(s.pos.x, s.pos.z, s.id === 'gate' ? '#7dffd6' : S.perks[s.id] ? 'rgba(244,239,227,.3)' : '#f4efe3', 9); for (const i of S.items) if (i.k === 'moon') q(i.p.x, i.p.z, '#ffffff', 15); else if (i.k === 'box' || i.k === 'pow') q(i.p.x, i.p.z, '#ffc46a', 11); if (S.evac) q(PAD.x, PAD.z, '#7dffd6', 17); };
+  S.radar = (rc, k) => { const q = (x, z, c, r) => { x = (x - P.pos.x) * k; z = (z - P.pos.z) * k; const d = Math.hypot(x, z), h = 130; if (d > h) { x *= h / d; z *= h / d; } rc.fillStyle = c; rc.beginPath(); rc.moveTo(x, z - r); rc.lineTo(x + r, z); rc.lineTo(x, z + r); rc.lineTo(x - r, z); rc.fill(); }; for (const s of G.stations) q(s.pos.x, s.pos.z, s.id === 'gate' ? '#7dffd6' : s.id === 'ev' ? (G.ev.cd > 0 ? 'rgba(255,210,74,.35)' : '#ffd24a') : S.perks[s.id] ? 'rgba(244,239,227,.3)' : '#f4efe3', 9); for (const i of S.items) if (i.k === 'moon') q(i.p.x, i.p.z, '#ffffff', 15); else if (i.k === 'box' || i.k === 'pow') q(i.p.x, i.p.z, '#ffc46a', 11); if (S.evac) q(PAD.x, PAD.z, '#7dffd6', 17); };
   S.arm = () => {
     $('arl').textContent = pr.lv; $('arp').textContent = pr.pr ? `巔峰 ${pr.pr}` : '等級'; $('arx').style.width = pr.xp / need(pr.lv) * 100 + '%'; const nx = pr.pr || G.cfg.free ? null : [...CLASS, ...SKIN, ...api.unlocks()].filter(x => x.lv > pr.lv && x.lv < 99).sort((a, b) => a.lv - b.lv)[0]; $('arn').textContent = pr.lv >= 55 ? '已滿級' : `再 ${(need(pr.lv) - pr.xp).toLocaleString()} 經驗升級${nx ? `，${nx.lv} 級解鎖「${nx.n}」` : G.cfg.free ? '，目前全部開放試玩' : ''}`; $('arg').hidden = pr.lv < 55;
     $('arc').replaceChildren(...CLASS.map(c => { const b = el('button', 'cls'), ok = S.open(c.lv); b.append(el('strong', '', c.n), el('span', '', ok ? c.d : `等級 ${c.lv} 解鎖`)); b.disabled = !ok; b.setAttribute('aria-pressed', pr.cls === c.id); b.onclick = () => { pr.cls = c.id; store.set('prog', pr); A.play('click', .5); S.arm(); }; return b; }));

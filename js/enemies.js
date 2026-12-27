@@ -33,7 +33,7 @@ export class Enemies {
     const T = TYPE[type], G = this.G, m = (this.pool[type] ||= []).pop() || (T.inst ? new THREE.Group() : G.models[T.model].clone(true)); G.scene.add(m); m.visible = true;
     const e = { type, T, m, pos: new V(x, y ?? -3, z), v: new V(), yaw: Math.atan2(-x, -z), hp: 0, t: R() * 2, cd: 1.5 + R() * 2, ph: R() * 9, s: T.s || 1, flash: 0, alive: true, calm: false, parts: {}, side: R() < .5 ? -1 : 1, wind: 0 };
     e.hp = e.max = T.hp * G.hpMul(type);
-    if (type === 'dredger') { e.s = 1.75; e.ang = -Math.PI / 2; e.cd = 4; e.rise = 0; e.n = 0; }
+    if (T.boss) this.bossInit(e);
     if (G.co?.on) { e.id = G.co.nid(); e.ep = 0; e.net = null; e.seen = 0; }
     m.scale.setScalar(e.s); m.rotation.set(0, 0, 0); for (const g of m.userData.gh || []) g.visible = false; m.traverse(o => { if (o.userData.gh) return; if (o.isMesh) { o.userData.mat ||= o.material; o.material = o.userData.mat; o.castShadow = true; } if (o.name) e.parts[o.name] = o; });
     if (e.parts.shield) e.parts.shield.visible = true; if (T.inst) G.horde.init(e); this.list.push(e); return e;
@@ -52,8 +52,9 @@ export class Enemies {
     return best;
   }
   damage(e, dmg, at, crit) {
-    if (!e.alive) return; const G = this.G; if (e.type === 'dredger' && e.rise < 1) return;
+    if (!e.alive) return; const G = this.G; if (e.T.boss && e.rise < 1) return;
     if (e.calm) { dmg *= 2.5; crit = true; if (!G.quiet) G.alert?.(e); } if (e.asleep) { e.asleep = false; G.woke?.(e); } const lm = G.litMul ? G.litMul(e) : 1; dmg *= lm; if (e.mark > 0 && !G.sup) dmg *= 1.2; if (lm < .9 && R() < .4) G.fx.spray(at || e.pos, 2, 5, '#aebfca', .03, null, 14, .3);
+    dmg *= crit ? G.wk.weak : G.wk.body;
     if (e.ward > 0) { dmg *= .3; if (R() < .5) G.fx.spray(at || e.pos, 3, 4, '#9fd0ff', .05); }
     e.hp -= dmg; if (e.net) G.co.claim(e, dmg); this.flash_(e); if (e.T.inst) G.horde.hit(e, dmg, at, crit);
     G.onHit(e, dmg, crit, lm < .9); if (e.hp <= 0) this.kill(e, crit);
@@ -63,14 +64,14 @@ export class Enemies {
   gone(e) { e.alive = false; this.die(e, true); this.remove(e); } // 隊友打掉的：只放效果，不算自己的擊殺
   die(e, far) {
     const G = this.G; if (e.T.inst) return G.horde.die(e, far); const c = this.center(e, new V()), pan = G.pan(c), vol = G.vol(c);
-    if (e.type === 'dredger') { for (let i = 0; i < 7; i++) G.later(i * .22, () => { t2.set(c.x + (R() - .5) * 8, c.y + (R() - .3) * 5, c.z + (R() - .5) * 8); G.fx.boom(t2, 5, CORAL); A.play('boom', .9, .8); }); A.play('bigboom', 1); G.shake(1.2); }
+    if (e.T.boss) { for (let i = 0; i < 7; i++) G.later(i * .22, () => { t2.set(c.x + (R() - .5) * 8, c.y + (R() - .3) * 5, c.z + (R() - .5) * 8); G.fx.boom(t2, 5, CORAL); A.play('boom', .9, .8); }); A.play('bigboom', 1); G.shake(1.2); }
     else if (e.type === 'roller' && !e.cut) this.blast(c, far); // 用刀拆掉引信就不會爆
     else { G.fx.boom(c, e.type === 'sluice' ? 3.4 : 1.9, CORAL); G.fx.spray(c, 10, 7, e.type === 'lantern' ? '#e9dcc0' : '#d8442a', .16, null, 15, 1.1); A.play(R() < .5 ? 'boom' : 'boom2', .6 * vol * (G.quiet ? .3 : 1), e.type === 'sluice' ? .75 : 1.15, pan); }
   }
   // 滾雷爆炸：不分敵我，會引爆旁邊的滾雷
   blast(c, far) {
     const G = this.G, P = G.p; c = c.clone(); G.fx.boom(c, 4.2, CORAL); A.play('boom', .9 * G.vol(c), .9, G.pan(c)); G.shake(.6 * G.vol(c)); const d = Math.hypot(P.pos.x - c.x, P.pos.y + .8 - c.y, P.pos.z - c.z); if (d < 4) G.hurt(27 * (1 - d / 4 * .55), c, '滾雷爆炸');
-    if (!far && G.place) G.board.blast(c, 4, 3); if (!far) G.later(.1, () => { for (const x of [...this.list]) { if (x.type === 'dredger') continue; const q = this.center(x, t2).distanceTo(c); if (q < 4.8) this.damage(x, 150 * (1 + (G.wave - 1) * .12) * (1 - q / 4.8 * .5), x.pos); } });
+    if (!far && G.place) G.board.blast(c, 4, 3); if (!far) G.later(.1, () => { for (const x of [...this.list]) { const q = Math.max(0, this.center(x, t2).distanceTo(c) - (x.T.boss ? x.T.R : 0)); if (q < 4.8) this.damage(x, 150 * (1 + (G.wave - 1) * .12) * (1 - q / 4.8 * .5), x.pos); } });
   }
   remove(e) { const i = this.list.indexOf(e); e.alive = false; if (i < 0) return; /* 只回收一次，否則兩隻會共用一個身體 */ this.list.splice(i, 1); this.G.scene.remove(e.m); this.pool[e.type].push(e.m); }
   clear() { while (this.list.length) this.remove(this.list[0]); this.shots.length = 0; this.im.count = this.bl.count = this.lk.count = this.sh.count = 0; }
@@ -79,17 +80,17 @@ export class Enemies {
 
   update(dt) {
     const G = this.G, P = G.p, eye = t2.set(P.pos.x, P.pos.y + 1.2, P.pos.z).clone(), L = this.list; this.nl = 0; this.busy = true; const GE = G.gear, eye0 = eye, lp = new V(); if (this.ext) { this.beam(...this.ext); this.ext = null; }
-    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; if (a.type === 'dredger' || b.type === 'dredger') continue; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, dy = Math.abs(b.pos.y - a.pos.y), r = a.T.r + b.T.r, d2 = dx * dx + dz * dz; if (d2 < r * r && dy < 1.5 && d2 > 1e-4) { const d = Math.sqrt(d2), k = (r - d) / d * dt * 4; this.nudge(a, -dx * k, -dz * k); this.nudge(b, dx * k, dz * k); } }
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; if (a.T.boss || b.T.boss) continue; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, dy = Math.abs(b.pos.y - a.pos.y), r = a.T.r + b.T.r, d2 = dx * dx + dz * dz; if (d2 < r * r && dy < 1.5 && d2 > 1e-4) { const d = Math.sqrt(d2), k = (r - d) / d * dt * 4; this.nudge(a, -dx * k, -dz * k); this.nudge(b, dx * k, dz * k); } }
     for (const e of [...L]) {
       if (!e.alive) continue; e.t += dt; e.cd -= dt; if (e.ward > 0) e.ward -= dt; if (e.st && R() < dt * 3 * Math.min(6, e.st)) G.fx.spray(this.center(e, t1), 1, 2, MINT, .05, null, 0, .3);
       if (e.flash > 0 && (e.flash -= dt) <= 0) e.m.traverse(o => { if (o.isMesh && !o.userData.gh) o.material = o.userData.mat; });
       if (e.net) { if (e.mark > 0) e.mark -= dt; this.puppet(e, dt); e.m.position.copy(e.pos); e.m.rotation.y = e.yaw; continue; }
-      const lu = GE?.lure(e), at = lu || P.pos, eye = lu ? lp.set(lu.x, lu.y + 1, lu.z) : eye0, dx = at.x - e.pos.x, dz = at.z - e.pos.z, d = Math.hypot(dx, dz) || 1, dy = at.y - e.pos.y; let q = e.lit && e.type !== 'dredger' && e.type !== 'brute' ? dt * .74 : dt; if (e.slow > 0) { e.slow -= dt; q = dt * .35; if (R() < dt * 8) G.fx.spray(this.center(e, t1), 1, 1.2, '#bfeaff', .06, null, 2); }
+      const lu = GE?.lure(e), at = lu || P.pos, eye = lu ? lp.set(lu.x, lu.y + 1, lu.z) : eye0, dx = at.x - e.pos.x, dz = at.z - e.pos.z, d = Math.hypot(dx, dz) || 1, dy = at.y - e.pos.y; let q = e.lit && !e.T.boss && e.type !== 'brute' ? dt * .74 : dt; if (e.slow > 0) { e.slow -= dt; q = dt * .35; if (R() < dt * 8) G.fx.spray(this.center(e, t1), 1, 1.2, '#bfeaff', .06, null, 2); }
       if (e.burn > 0) { e.burn -= dt; e.hp -= e.bd * dt; if (R() < dt * 12) G.fx.puff(this.center(e, t1), .35, .9, .35, '#ff7a30', .5, 1, 1.4, e.T.r); if (e.hp <= 0) { this.kill(e); continue; } }
       if (e.mark > 0) e.mark -= dt; if (e.blind > 0) { e.blind -= dt; if (R() < dt * 9) G.fx.spray(this.center(e, t1), 1, 1.6, '#fff6df', .07, null, 0, .4); }
       if (e.push) { const u = e.push, n = 3; u.t -= dt; for (let i = 0; i < n; i++) { const x = e.pos.x + u.x * dt / n, z = e.pos.z + u.z * dt / n; if (Math.max(Math.abs(x), Math.abs(z)) < HALF - .5 && (FREE[e.type] ? groundAt(x, z, e.pos.y, 60) < e.pos.y - .3 : ground(x, z) - e.pos.y < .6)) { e.pos.x = x; e.pos.z = z; } } const f = Math.exp(-dt * 4); u.x *= f; u.z *= f; if (u.t <= 0) e.push = null; }
-      if (e.stun > 0 && e.type !== 'dredger') { e.stun -= dt; if (e.ice > 0) e.ice -= dt; e.wind = 0; if (e.T.inst) { e.act = ''; e.leap = 0; } e.cd = Math.max(e.cd, .5); if (FREE[e.type]) { e.v.multiplyScalar(Math.exp(-dt * 4)); const g = groundAt(e.pos.x, e.pos.z, e.pos.y, 0); if (e.pos.y > g + 1.1) e.pos.y -= dt * 1.3; } else this.settle(e, dt, 0); if (R() < dt * 14) G.fx.spray(this.center(e, t1), 1, e.ice > 0 ? 1 : 2.5, e.ice > 0 ? '#cdeef8' : MINT, .05, null, 4, .3); e.m.position.copy(e.pos); e.m.rotation.y = e.yaw; e.m.rotation.z = e.stun > 0 && !(e.ice > 0) ? Math.sin(e.t * 34) * .05 : 0; continue; }
-      if (e.calm) { if (!(e.m.visible = d < 46)) continue; this.calm(e, q); } else { G.mute = this.lu = !!lu; const x0 = e.pos.x, z0 = e.pos.z; this[e.type](e, q, dx, dz, d, dy, eye); G.mute = this.lu = false; if (BOARDS.length && e.alive && !e.T.inst && e.type !== 'dredger') { const b = shut(e.pos.x, e.pos.z); if (b && !shut(x0, z0) && e.pos.y < b.top + .3) { e.pos.x = x0; e.pos.z = z0; } } if (e.alive) GE?.block(e, q); }
+      if (e.stun > 0 && !e.T.boss) { e.stun -= dt; if (e.ice > 0) e.ice -= dt; e.wind = 0; if (e.T.inst) { e.act = ''; e.leap = 0; } e.cd = Math.max(e.cd, .5); if (FREE[e.type]) { e.v.multiplyScalar(Math.exp(-dt * 4)); const g = groundAt(e.pos.x, e.pos.z, e.pos.y, 0); if (e.pos.y > g + 1.1) e.pos.y -= dt * 1.3; } else this.settle(e, dt, 0); if (R() < dt * 14) G.fx.spray(this.center(e, t1), 1, e.ice > 0 ? 1 : 2.5, e.ice > 0 ? '#cdeef8' : MINT, .05, null, 4, .3); e.m.position.copy(e.pos); e.m.rotation.y = e.yaw; e.m.rotation.z = e.stun > 0 && !(e.ice > 0) ? Math.sin(e.t * 34) * .05 : 0; continue; }
+      if (e.calm) { if (!(e.m.visible = d < 46)) continue; this.calm(e, q); } else { G.mute = this.lu = !!lu; const x0 = e.pos.x, z0 = e.pos.z; this[e.type](e, q, dx, dz, d, dy, eye); G.mute = this.lu = false; if (BOARDS.length && e.alive && !e.T.inst && !e.T.boss) { const b = shut(e.pos.x, e.pos.z); if (b && !shut(x0, z0) && e.pos.y < b.top + .3) { e.pos.x = x0; e.pos.z = z0; } } if (e.alive) GE?.block(e, q); }
       if (e.alive && e.T.keep && !e.asleep && Math.abs(dy) < 1.7) { const ex = e.pos.x - P.pos.x, ez = e.pos.z - P.pos.z, l = Math.hypot(ex, ez) || .01; if (l < e.T.keep) { const k = (e.T.keep - l) / l * Math.min(1, dt * 14); this.nudge(e, ex * k, ez * k); } }
       e.m.position.copy(e.pos); e.m.rotation.y = e.yaw;
     }
@@ -101,9 +102,9 @@ export class Enemies {
     this.im.count = n; this.im.instanceMatrix.needsUpdate = true;
     n = 0; for (const e of L) if (e.ward > 0 && n < 24) { const r = (e.type === 'sluice' ? 1.2 : e.type === 'hook' ? .95 : e.type === 'brute' ? .95 : e.type === 'pincer' ? .82 : .62) * e.s; this.sh.setMatrixAt(n++, m.makeScale(r, r, r).setPosition(this.center(e, t1))); } this.sh.count = n; this.sh.instanceMatrix.needsUpdate = true; this.sh.material.uniforms.t.value = G.time % 100;
     this.lk.count = this.nl; this.lk.instanceMatrix.needsUpdate = true; if (this.lk.instanceColor) this.lk.instanceColor.needsUpdate = true;
-    n = 0; for (const e of L) { if (e.type === 'dredger' || n >= 64) continue; const g = ground(e.pos.x, e.pos.z, -9), h = e.pos.y - g; if (h > 7 || g < G.water) continue; const w = (e.type === 'sluice' ? 1.9 : e.type === 'brute' ? 4.3 : e.type === 'lantern' ? 1.2 : e.type === 'giant' ? 2.3 : e.T.inst ? 1.05 : 1.5) * (1 - h * .09); this.bl.setMatrixAt(n++, m.makeScale(w, 1, w).setPosition(e.pos.x, g + .015, e.pos.z)); } this.bl.count = n; this.bl.instanceMatrix.needsUpdate = true;
+    n = 0; for (const e of L) { if (e.T.boss || n >= 64) continue; const g = ground(e.pos.x, e.pos.z, -9), h = e.pos.y - g; if (h > 7 || g < G.water) continue; const w = (e.type === 'sluice' ? 1.9 : e.type === 'brute' ? 4.3 : e.type === 'lantern' ? 1.2 : e.type === 'giant' ? 2.3 : e.T.inst ? 1.05 : 1.5) * (1 - h * .09); this.bl.setMatrixAt(n++, m.makeScale(w, 1, w).setPosition(e.pos.x, g + .015, e.pos.z)); } this.bl.count = n; this.bl.instanceMatrix.needsUpdate = true;
   }
-  nudge(e, x, z) { if (e.type === 'dredger' || e.asleep) return; if (e.net) { if (!this.busy) { e.nx = (e.nx || 0) + x; e.nz = (e.nz || 0) + z; } return; } if (e.type === 'brute' || e.type === 'giant') { x *= .2; z *= .2; } if (FREE[e.type] || Math.abs(ground(e.pos.x + x, e.pos.z + z) - e.pos.y) < .6) { e.pos.x += x; e.pos.z += z; } }
+  nudge(e, x, z) { if (e.T.boss || e.asleep) return; if (e.net) { if (!this.busy) { e.nx = (e.nx || 0) + x; e.nz = (e.nz || 0) + z; } return; } if (e.type === 'brute' || e.type === 'giant') { x *= .2; z *= .2; } if (FREE[e.type] || Math.abs(ground(e.pos.x + x, e.pos.z + z) - e.pos.y) < .6) { e.pos.x += x; e.pos.z += z; } }
 
   // 隊友那邊在算的怪：位置由連線補間，這裡只做動作
   puppet(e, dt) {
@@ -116,6 +117,7 @@ export class Enemies {
     else if (e.type === 'sluice') { const w = e.t * 4.4; p.body.position.y = Math.abs(Math.sin(w)) * .06 * mv; p.shield.rotation.y = e.wind > 0 ? -.55 : 0; this.gait(p, w, mv, .34); }
     else if (e.type === 'hook') { const w = e.t * 10; p.body.position.y = Math.abs(Math.sin(w * .8)) * .04 * mv; this.gait(p, w * .8, mv, .5); if (e.pg && tg) this.beam(this.world(e, [0, .985, .74], new V()), tg, .035, STEEL); }
     else if (e.type === 'spotter') { for (const n of ['rotorL', 'rotorR']) p[n].rotation.y += dt * 40; if (tg) { const o = this.world(e, [0, -.12, .15], new V()), d = tg.clone().sub(o); p.gun.rotation.x = Math.atan2(-d.y, Math.hypot(d.x, d.z)); const mz = o.clone().addScaledVector(d.normalize(), 1.5 * e.s); if (e.wind > 0) this.beam(mz, tg.clone().addScaledVector(d, -2.2), e.wind < .42 ? .045 : .016, e.wind < .42 ? LOCK : AIM); if (fired) { A.play('arc', .5 * G.vol(e.pos), .55, G.pan(e.pos)); for (let i = 0; i < 3; i++) G.fx.tracer(mz, tg.clone().addScaledVector(d, 3), .09, CORAL); } } }
+    else if (e.T.boss && e.type !== 'dredger') this[e.type + '_'](e, dt);
     else if (e.type === 'dredger') { p.wheel.rotation.x += dt * (e.wind > 0 ? 7 : 1.6); p.arm.rotation.x = Math.sin(e.t * .7) * .09; for (let i = 0; i < 4; i++) p['leg' + i].rotation.x = Math.sin(e.t * 1.5 + i * 1.7) * .08; p.core.position.y = (p.core.userData.y ??= p.core.position.y) - (e.wind > 0 ? .35 : 0); }
   }
   // 還沒發現人：在原地附近巡邏
@@ -172,7 +174,7 @@ export class Enemies {
     this.settle(e, dt, climb); this.link(e, dt, mv);
   }
   link(e, dt, mv) {
-    const G = this.G; if ((e.see = (e.see || 0) - dt) <= 0) { e.see = .35; e.lnk = this.list.filter(x => x !== e && x.type !== 'tender' && x.type !== 'dredger' && x.type !== 'spotter' && x.pos.distanceTo(e.pos) < 11).sort((a, b) => a.pos.distanceTo(e.pos) - b.pos.distanceTo(e.pos)).slice(0, 3); if (e.lnk.length && !e.told) { e.told = 1; A.play('zap', .5 * G.vol(e.pos), .7, G.pan(e.pos)); } }
+    const G = this.G; if ((e.see = (e.see || 0) - dt) <= 0) { e.see = .35; e.lnk = this.list.filter(x => x !== e && x.type !== 'tender' && !x.T.boss && x.type !== 'spotter' && x.pos.distanceTo(e.pos) < 11).sort((a, b) => a.pos.distanceTo(e.pos) - b.pos.distanceTo(e.pos)).slice(0, 3); if (e.lnk.length && !e.told) { e.told = 1; A.play('zap', .5 * G.vol(e.pos), .7, G.pan(e.pos)); } }
     const o = this.world(e, [0, 1.72, 0], new V()); for (const x of e.lnk || []) { if (!x.alive) continue; x.ward = .45; this.beam(o, this.center(x, new V()), .022 + Math.sin(e.t * 20) * .006, ICE); }
     e.parts.dish.rotation.y += dt * (e.lnk?.length ? 7 : 1.5); const w = e.t * 11; e.parts.body.position.y = Math.sin(w) * .02 * mv; for (let i = 0; i < 4; i++) { const l = e.parts['leg' + i], f = w + (i % 2) * Math.PI; l.rotation.y = Math.sin(f) * .26 * mv; l.rotation.x = Math.max(0, Math.cos(f)) * .14 * mv; }
   }

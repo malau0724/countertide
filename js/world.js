@@ -4,7 +4,7 @@ import L from './layout.js';
 export let HALF = L.half;
 export const SUN = new THREE.Vector3(-0.62, 0.26, -0.74).normalize();
 // 天氣：所有天空、海面、材質共用。nite 黑夜、storm 暴風、fl 閃電、wet 積水、amp 浪高、lamp 光束落點 (x, z, 半徑, 亮度)
-export const ENV = { nite: { value: 0 }, storm: { value: 0 }, fl: { value: 0 }, wt: { value: 0 }, wet: { value: 0 }, amp: { value: 1 }, lamp: { value: new THREE.Vector4(0, 0, 8, 0) }, half: { value: 32 }, bake: { value: 1 } };
+export const ENV = { nite: { value: 0 }, storm: { value: 0 }, fl: { value: 0 }, wt: { value: 0 }, wet: { value: 0 }, mist: { value: new THREE.Vector4(0, 0, 0, 0) }, amp: { value: 1 }, lamp: { value: new THREE.Vector4(0, 0, 8, 0) }, half: { value: 32 }, bake: { value: 1 } };
 const POSTS = [[-26.5, -27], [-26.5, -15], [-21.5, -27], [-21.5, -15]]; // 起重機腳
 export const DYNS = L.dyn, PUMPS = L.pump, RAMPS = L.ramp;
 
@@ -37,7 +37,7 @@ export function setMap(L) {
   for (const [x, z] of L.crane ? [[-2.5, -6], [-2.5, 6], [2.5, -6], [2.5, 6]].map(([a, b]) => [a + L.crane[0], b + L.crane[1]]) : L.block ? [] : POSTS) fill(x - .38, z - .5, x + .38, z + .5, 12);
   for (const [x, y, z] of L.drum) disc(x, z, .3, y + .92);
   for (const [x, y, z] of L.pump || []) disc(x, z, .55, y + 1.1);
-  for (const [id, x, y, z, r] of L.station || []) if (id === 'rack') for (const k of [-.85, 0, .85]) disc(x + Math.cos(r) * k, z - Math.sin(r) * k, .48, y + 2.5); else disc(x, z, id === 'gate' ? .38 : id === 'forge' || id === 'mod' ? .68 : .55, y + (id === 'gate' ? 1.2 : 2.2));
+  for (const [id, x, y, z, r] of L.station || []) if (id === 'rack') for (const k of [-.85, 0, .85]) disc(x + Math.cos(r) * k, z - Math.sin(r) * k, .48, y + 2.5); else disc(x, z, id === 'gate' || id === 'ev' ? .38 : id === 'forge' || id === 'mod' ? .68 : .55, y + (id === 'gate' ? 1.2 : id === 'ev' ? 1.4 : 2.2));
   for (const [x, y, z] of L.dyn || []) disc(x, z, .8, y + 1.2);
   for (const k in L.beacon || {}) { const [x, z, y] = L.beacon[k]; disc(x, z, .4, y + 1.2); }
   RAMP.forEach((r, n) => { for (let j = (r[1] + HALF) * Q; j < (r[3] + HALF) * Q; j++) for (let i = (r[0] + HALF) * Q; i < (r[2] + HALF) * Q; i++) RI[j * N + i] = n; });
@@ -52,6 +52,8 @@ export const shut = (x, z) => { const b = boardAt(x, z); return b && b.hp > 0 ? 
 export const between = (x0, z0, x1, z1) => { if (!BI) return null; const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .2); for (let i = 0; i <= n; i++) { const b = shut(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n); if (b) return b; } return null; };
 // 開關上鎖的門
 export function setDoor(i, shut) { const d = cur.door[i]; fill(d[0], d[1], d[2], d[3], shut ? 13 : d[4], null, H, (a, b) => b); nav(); }
+// 海底隧道的防火門：放下時誰都過不去
+export function setFire(L, shut) { for (const d of L) fill(d[0], d[1], d[2], d[3], shut ? 13 : d[4], null, H, (a, b) => b); nav(); }
 export const ceil = (x, z) => { const i = Math.floor((x + HALF) * Q), j = Math.floor((z + HALF) * Q); return i < 0 || j < 0 || i >= N || j >= N ? 99 : RF[j * N + i]; };
 const slab = (x, y, z) => { const c = ceil(x, z); return y > c && y < c + 1; };
 export const roofHit = p => slab(p.x, p.y, p.z);
@@ -164,16 +166,16 @@ vec3 night(vec3 d){float y=max(d.y,0.),m=max(dot(d,vec3(${SUN.x.toFixed(4)},${SU
 vec3 sky(vec3 d){if(nite>.997)return night(d);float u=(atan(d.z,d.x)-(${ROT.toFixed(5)}))*.15915494+.5,v=asin(clamp(d.y,0.,1.))*.63661977;
   vec3 x=min(pow(texture2D(skyT,vec2(u,v*.996+.002)).rgb,vec3(2.2)),vec3(.984));x=x/(1.-x);return nite<.003?x:mix(x*mix(vec3(1.),vec3(.55,.42,.62),nite),night(d),nite);}`;
 export function makeSky(tex, env) {
-  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { skyT: { value: tex.sky }, nite: ENV.nite, storm: ENV.storm, fl: ENV.fl, wt: ENV.wt },
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { skyT: { value: tex.sky }, mist: ENV.mist, nite: ENV.nite, storm: ENV.storm, fl: ENV.fl, wt: ENV.wt },
     vertexShader: env ? 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}' : 'varying vec3 d;void main(){d=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}',
-    fragmentShader: `varying vec3 d;${NOISE}${SKY}void main(){vec3 n=normalize(d),c=sky(n);${env ? 'c=min(c,vec3(9.));c=mix(vec3(.13,.135,.12)*mix(1.,.13,nite),c,smoothstep(-.06,.02,n.y));' : ''}gl_FragColor=vec4(c${env ? '' : '*mix(vec3(.80,.83,.90),vec3(1.),nite)'},1.);\n${env ? '' : '#include <tonemapping_fragment>\n#include <colorspace_fragment>'}\n}` });
+    fragmentShader: `varying vec3 d;uniform vec4 mist;${NOISE}${SKY}void main(){vec3 n=normalize(d),c=sky(n);${env ? 'c=min(c,vec3(9.));c=mix(vec3(.13,.135,.12)*mix(1.,.13,nite),c,smoothstep(-.06,.02,n.y));' : ''}gl_FragColor=vec4(c${env ? '' : '*mix(vec3(.80,.83,.90),vec3(1.),nite)'},1.);${env ? '' : 'gl_FragColor.rgb=mix(gl_FragColor.rgb,mist.rgb,min(1.,mist.a*40.)*(1.-.5*smoothstep(.1,1.,n.y)));'}\n${env ? '' : '#include <tonemapping_fragment>\n#include <colorspace_fragment>'}\n}` });
   const s = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), m); s.frustumCulled = false; s.renderOrder = -5; return s;
 }
 export function makeWater(tex) {
-  const m = new THREE.ShaderMaterial({ transparent: true, uniforms: { skyT: { value: tex.sky }, wT: { value: tex.water }, sun: { value: SUN }, t: { value: 0 }, lvl: { value: -3 }, live: { value: 0 }, nite: ENV.nite, storm: ENV.storm, fl: ENV.fl, wt: ENV.wt, amp: ENV.amp, lamp: ENV.lamp, hf: ENV.half },
+  const m = new THREE.ShaderMaterial({ transparent: true, uniforms: { skyT: { value: tex.sky }, wT: { value: tex.water }, mist: ENV.mist, sun: { value: SUN }, t: { value: 0 }, lvl: { value: -3 }, live: { value: 0 }, nite: ENV.nite, storm: ENV.storm, fl: ENV.fl, wt: ENV.wt, amp: ENV.amp, lamp: ENV.lamp, hf: ENV.half },
     vertexShader: `uniform float t,amp,hf;varying vec3 w;varying float hgt;void main(){vec4 p=modelMatrix*vec4(position,1.);float o=smoothstep(hf+1.,hf+18.,max(abs(p.x),abs(p.z)))*(1.-smoothstep(90.,108.,length(p.xz)));
       hgt=(sin(p.x*.16+t*.9)*.42+sin(p.z*.21-t*.7+p.x*.07)*.40+sin((p.x-p.z)*.37+t*1.3)*.16)*o*amp;p.y+=hgt;w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`,
-    fragmentShader: `uniform float t,lvl,live,hf;uniform vec3 sun;uniform vec4 lamp;uniform sampler2D wT;varying vec3 w;varying float hgt;${NOISE}${SKY}
+    fragmentShader: `uniform vec4 mist;uniform float t,lvl,live,hf;uniform vec3 sun;uniform vec4 lamp;uniform sampler2D wT;varying vec3 w;varying float hgt;${NOISE}${SKY}
       void main(){vec2 p=w.xz;vec3 v=cameraPosition-w;float dist=length(v);v/=dist;
       vec3 a=texture2D(wT,p/24.+t*vec2(.011,.006)).rgb,b=texture2D(wT,p.yx/9.3-t*vec2(.017,.012)).rgb,c2=texture2D(wT,p/61.-t*vec2(.004,.006)).rgb,s3=texture2D(wT,p/3.1+t*vec2(.05,-.034)).rgb;
       float e=max(abs(p.x),abs(p.y)),ins=1.-smoothstep(hf-.4,hf+.6,e),k=1./(1.+dist*.010);
@@ -191,6 +193,7 @@ export function makeWater(tex) {
       if(lamp.w>.001){float q=length(p-lamp.xy)/lamp.z,lp=(exp(-q*q*2.2)+.10*exp(-q*1.2))*lamp.w;c+=vec3(1.,.90,.70)*lp*(.16+foam*1.6+crest*.35+f*.9);}
       float vq=abs(fb(p*.55+vec2(t*.45,-t*.3))-.5),vein=smoothstep(fwidth(vq)*1.6+.004,0.,vq)*ins*live*(.35+.65*step(.45,vn(p*.4-t*1.7)));c+=vec3(.10,1.1,.74)*vein*.9;
       c=mix(c,sky(normalize(vec3(-v.x,.012,-v.z))),smoothstep(90.,620.,dist)*.92);
+      c=mix(mist.rgb,c,exp(-dist*dist*mist.a*mist.a));
       gl_FragColor=vec4(c,mix(1.,.56+f*.4,ins));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

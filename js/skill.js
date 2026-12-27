@@ -12,7 +12,7 @@ export const SKILL = {
   decoy: { n: '誘餌浮標', d: '把 15 公尺內的敵人引過去 6 秒，然後爆炸', im: 'k_decoy', need: 17, lv: 10, place: 6 },
   wall: { n: '防波牆', d: '在身前立一面牆，擋砲彈 8 秒，您可以從後面射擊', im: 'k_wall', need: 14, lv: 18, place: 8 },
   over: { n: '過載', d: '8 秒內射速快 40%，結束後槍會過熱 2 秒', im: 'k_over', need: 18, lv: 25, place: 8 } };
-const WORTH = { pincer: 1, lantern: 1, roller: 1, hook: 2, tender: 2, spotter: 2, sluice: 3, brute: 5, dredger: 8 };
+const WORTH = { pincer: 1, lantern: 1, roller: 1, hook: 2, tender: 2, spotter: 2, sluice: 3, brute: 5, dredger: 8, b_strad: 8, b_stilt: 8, b_serp: 8, b_ray: 8, b_bore: 8 };
 const KT = .5, HIT = .13, REACH = 30, TIDE = 9, STUN = 2.5, SONAR = 12, FAR = 45;
 
 export function makeSkill(G, api) {
@@ -40,7 +40,7 @@ export function makeSkill(G, api) {
   const rng = e => Math.max(3.4, (e.T.keep || 2.4) + .75) + .45 * edge(), rad = e => e.T.r * .5 * e.s, edge = () => G.up('edge'), shock = () => G.up('shock');
   const target = max => { // 準星附近、砍得到的敵人
     const o = cam.position, d = cam.getWorldDirection(new V()); let b = null, bs = 1e9;
-    for (const e of G.en.list) { if (e.type === 'dredger') continue; const c = G.en.center(e, t1), dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, f = Math.hypot(dx, dz), dy = c.y - P.pos.y - 1; if (f > rng(e) + max || Math.abs(dy) > 2.7) continue; t2.copy(c).sub(o); const l = t2.length() || 1, a = Math.acos(clamp(t2.dot(d) / l, -1, 1)) - Math.atan(rad(e) / l) * 1.4; if (a > .62) continue; if (!W.canSee(o, c)) continue; const s = f + a * 4; if (s < bs) { bs = s; b = e; } }
+    for (const e of G.en.list) { if (e.T.boss) continue; const c = G.en.center(e, t1), dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, f = Math.hypot(dx, dz), dy = c.y - P.pos.y - 1; if (f > rng(e) + max || Math.abs(dy) > 2.7) continue; t2.copy(c).sub(o); const l = t2.length() || 1, a = Math.acos(clamp(t2.dot(d) / l, -1, 1)) - Math.atan(rad(e) / l) * 1.4; if (a > .62) continue; if (!W.canSee(o, c)) continue; const s = f + a * 4; if (s < bs) { bs = s; b = e; } }
     return b;
   };
   S.knife = () => {
@@ -49,7 +49,7 @@ export function makeSkill(G, api) {
   };
   const cut = () => { let n = 0; for (const e of G.en.list) if (e.grab > 0) { n++; e.grab = 0; e.wind = 0; e.cd = 9 + R() * 3; e.stun = Math.max(e.stun || 0, 1.2); G.fx.spray(t1.set(P.pos.x, P.pos.y + 1.1, P.pos.z).addScaledVector(cam.getWorldDirection(t2), .9), 16, 6, '#ffd9a0', .05); A.play('hit1', .8, .6); A.play('hit2', .5, 1.5); } if (n) { P.grabbed = 0; P.vel.x *= .2; P.vel.z *= .2; S.cuts += n; } return n; };
   // 帶電刀刃：電到身邊另外 3 台。滾雷只癱瘓不引爆；沒發現您的、睡著的不碰；同一台 3 秒內只癱瘓一次
-  const zap = (e, c, dm) => { let n = 0; for (const x of [...G.en.list].filter(x => x !== e && x.type !== 'dredger' && !x.calm && !x.asleep).map(x => [x, G.en.center(x, new V())]).filter(q => q[1].distanceTo(c) < 6 && W.canSee(c, q[1])).sort((a, b) => a[1].distanceTo(c) - b[1].distanceTo(c)).slice(0, 3)) { const [y, q] = x; n++; G.fx.arc(c, q, .2); if (G.time - (y.zk ?? -9) > 3) { y.zk = G.time; y.stun = Math.max(y.stun || 0, y.type === 'brute' || y.type === 'giant' ? .5 : 1); y.wind = 0; } if (y.type !== 'roller') G.en.damage(y, dm, q); } A.play('zap', n ? .5 : .25, 1.4); };
+  const zap = (e, c, dm) => { let n = 0; for (const x of [...G.en.list].filter(x => x !== e && !x.T.boss && !x.calm && !x.asleep).map(x => [x, G.en.center(x, new V())]).filter(q => q[1].distanceTo(c) < 6 && W.canSee(c, q[1])).sort((a, b) => a[1].distanceTo(c) - b[1].distanceTo(c)).slice(0, 3)) { const [y, q] = x; n++; G.fx.arc(c, q, .2); if (G.time - (y.zk ?? -9) > 3) { y.zk = G.time; y.stun = Math.max(y.stun || 0, y.type === 'brute' || y.type === 'giant' ? .5 : 1); y.wind = 0; } if (y.type !== 'roller') G.en.damage(y, dm, q); } A.play('zap', n ? .5 : .25, 1.4); };
   const strike = () => {
     const did = cut(), e = target(.25); if (!e) return; const c = G.en.center(e, new V()), fx = Math.sin(e.yaw), fz = Math.cos(e.yaw), dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, front = (dx * fx + dz * fz) / d, at = c.clone().lerp(cam.position, .32);
     G.shake(.14); G.fx.spray(at, 9, 6, '#ffd9a0', .04); G.fx.spray(at, 5, 4, CORAL, .05); A.play('hit2', .55, 1.25); if (!did) A.tone(1500, 380, .09, .12, 'triangle');
@@ -66,7 +66,7 @@ export function makeSkill(G, api) {
   const over = () => { P.over = 8; P.hot = 0; A.play('thrust', .7, 1.5, 0, .4); A.tone(180, 720, .5, .2, 'sawtooth'); big('過載', '8 秒內射速快 40%'); return true; };
   const tide = () => {
     const c = t1.set(P.pos.x, P.pos.y + 1.1, P.pos.z).clone(); cut(); wave(TIDE, 1.7, .5, .42); G.fx.spray(c, 44, 13, '#d9fff0', .09); G.fx.puff(c, 1, 5, .5, '#a9c9c4', .3, 0, .4, 2); A.play('tide', 1, 1.9); A.burst(700, .7, .7, .7); A.play('bigboom', .4, 1.6); G.shake(.55);
-    for (const e of G.en.list) { if (e.type === 'dredger' || e.asleep) continue; const q = G.en.center(e, t2), d = q.distanceTo(c); if (d > TIDE || !W.canSee(c, q)) continue; if (e.calm) G.alert?.(e); const l = Math.hypot(e.pos.x - c.x, e.pos.z - c.z) || .1, f = (21 - d * 1.2) * (e.type === 'brute' || e.type === 'giant' ? .3 : e.type === 'sluice' ? .5 : 1); e.push = { x: (e.pos.x - c.x) / l * f, z: (e.pos.z - c.z) / l * f, t: .42 }; e.stun = e.type === 'brute' ? STUN * .5 : STUN; e.wind = 0; e.grab = 0; }
+    for (const e of G.en.list) { if (e.T.boss || e.asleep) continue; const q = G.en.center(e, t2), d = q.distanceTo(c); if (d > TIDE || !W.canSee(c, q)) continue; if (e.calm) G.alert?.(e); const l = Math.hypot(e.pos.x - c.x, e.pos.z - c.z) || .1, f = (21 - d * 1.2) * (e.type === 'brute' || e.type === 'giant' ? .3 : e.type === 'sluice' ? .5 : 1); e.push = { x: (e.pos.x - c.x) / l * f, z: (e.pos.z - c.z) / l * f, t: .42 }; e.stun = e.type === 'brute' ? STUN * .5 : STUN; e.wind = 0; e.grab = 0; }
     G.en.shots = G.en.shots.filter(s => { if (s.p.distanceTo(c) > TIDE) return true; G.fx.spray(s.p, 4, 4, MINT, .05); return false; }); if (G.mode === 'raid') G.raid.noise(P.pos, 15); return true;
   };
   const sonar = () => { S.son = SONAR; markT = 0; wave(FAR, 1.1, 1.3, .16); A.tone(1250, 1180, .9, .3); G.later(.32, () => A.tone(1250, 1190, .7, .1)); G.en.xray(true); return true; };
