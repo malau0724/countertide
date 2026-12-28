@@ -1,5 +1,5 @@
 // 音效（Kenney CC0 取樣＋即時合成）與程式生成配樂
-let ac, out, sfxBus, musBus, noise; const buf = {};
+let ac, out, sfxBus, musBus, noise, mv = 1, sv = 1; const buf = {};
 const NAMES = 'arc eshot boom boom2 bigboom hit1 hit2 hit3 zap tide thrust door click ok pick err sw mag'.split(' ');
 export const raw = {};
 export const loadList = NAMES.map(n => ['sfx/' + n + '.mp3', n]);
@@ -8,12 +8,13 @@ export function start(vol) {
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.connect(ac.destination);
   out = ac.createGain(); out.gain.value = vol; out.connect(comp);
-  sfxBus = ac.createGain(); sfxBus.connect(out); musBus = ac.createGain(); musBus.gain.value = .5; musBus.connect(out);
+  sfxBus = ac.createGain(); sfxBus.gain.value = sv; sfxBus.connect(out); musBus = ac.createGain(); musBus.gain.value = .5 * mv; musBus.connect(out);
   noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   for (const n in raw) ac.decodeAudioData(raw[n].slice(0)).then(b => buf[n] = b, () => {});
   next = ac.currentTime + .1; setInterval(sched, 60);
 }
 export const volume = v => { if (out) out.gain.value = v; };
+export const mix = (m, s) => { mv = m; sv = s; if (musBus) { musBus.gain.value = .5 * m; sfxBus.gain.value = s; } };
 export const suspend = on => { if (ac) on ? ac.suspend() : ac.resume(); };
 function chain(vol, pan) { const g = ac.createGain(); g.gain.value = vol; if (pan && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(sfxBus); } else g.connect(sfxBus); return g; }
 export function play(n, vol = 1, rate = 1, pan = 0, dur) {

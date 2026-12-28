@@ -4,7 +4,7 @@ window.hands = (b, bd, dt) => { const S = G.skill, P = G.p; if (window.NOSK || !
   if (Math.random() > dt * 4) return; if (act.some(e => e.grab > 0) || (b && bd < 4 && (S.empty() || (P.hp < P.max * .5 && b.type === 'pincer') || (b.type === 'sluice' && !b.noSh)))) { if (S.knife()) HU.刀++; }
   if (!S.ready()) return; const k = S.id(); if (k === 'tide' ? near >= 3 || (near && P.hp < P.max * .4) : k === 'sonar' ? act.length >= 3 : false) { if (S.use()) HU.技能++; } };
 // 測試用：像人一樣走路。泡在帶電海水裡會沿著路走回乾的地方；站在乾的地方不會自己走下去
-window.legs = () => { const P = G.p, K = G.K, W = G.W_, w = G.water; if (w < -1 || G.mp.id === 'deck') return; const ks = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+window.legs = () => { const P = G.p, K = G.K, W = G.W_, w = G.water; if (w < -1 || (G.mp.id === 'deck' && window.NOLEG)) return; const ks = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
   if (P.deep) { const F = legs.F ||= new G.flowC.constructor(false), D = legs.D ||= P.pos.clone(), s = G.mp.start; if (legs.m !== G.mp.id || (legs.n = (legs.n || 0) + 1) % 60 === 0) { legs.m = G.mp.id; F.update(s[0], s[2]); } for (const k of ks) K[k] = false; if (F.dir(P.pos.x, P.pos.z, D)) { P.yaw = Math.atan2(-D.x, -D.z); K.KeyW = true; } return; }
   const f = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0), r = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0); if (!f && !r) return; const x = -Math.sin(P.yaw) * f + Math.cos(P.yaw) * r, z = -Math.cos(P.yaw) * f - Math.sin(P.yaw) * r, l = Math.hypot(x, z);
   for (const d of [.6, 1.3]) if (W.ground(P.pos.x + x / l * d, P.pos.z + z / l * d) + .35 < w) { for (const k of ks) K[k] = false; P.vel.x *= .5; P.vel.z *= .5; return; } };

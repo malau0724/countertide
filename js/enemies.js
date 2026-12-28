@@ -17,7 +17,7 @@ export const TYPE = {
   spotter: { name: '望潮', model: 'e_spotter', hp: 95, spd: 9, r: 1, pts: 180, s: 1.8, hit: [[0, .30, .42, .42, 1], [0, .30, -.15, .47, 1], [0, .30, -.72, .40, 1], [0, .02, .62, .20, 2.6, 1]], c: .3 },
   hook: { name: '拖纜', model: 'e_hook', hp: 135, spd: 4.6, r: .8, pts: 160, s: .97, keep: 3, hit: [[0, 1.15, -.06, .43, 1], [0, 1.60, .46, .19, 2, 1], [0, .58, 0, .34, .75, 0, 1], [0, .22, 0, .34, .75, 0, 1], [0, 1.0, .5, .25, .75, 0, 1]], c: 1.1 },
   brute: { name: '蟄伏', model: 'e_brute', hp: 900, spd: 6.6, r: 1.5, pts: 600, s: 1.8, keep: 4.2, hit: [[0, .5, 0, .58, 1], [0, .55, .42, .24, 1.8, 1], [.55, .55, .80, .36, .75, 0, 1], [-.55, .55, .80, .36, .75, 0, 1], [.74, .45, .05, .42, .75, 0, 1], [-.74, .45, .05, .42, .75, 0, 1]], c: .5 },
-  dredger: { name: '疏浚母機', model: 'e_dredger', hp: 2100, spd: 0, r: 4, pts: 4000, hit: [[0, 3.1, -.35, 1.85, .45], [0, 3.1, 1.1, 1.4, .45], [0, 3.1, -1.8, 1.4, .45], [0, 4.6, -.95, .8, .8], [0, 4.66, -.2, .5, 1.8, 1], [0, 2.3, -.35, .85, 2.4, 1]], c: 3 },
+  dredger: { name: '疏浚母機', model: 'e_dredger', hp: 1700, spd: 0, r: 4, pts: 4000, hit: [[0, 3.1, -.35, 1.85, .45], [0, 3.1, 1.1, 1.4, .45], [0, 3.1, -1.8, 1.4, .45], [0, 4.6, -.95, .8, .8], [0, 4.66, -.2, .5, 1.8, 1], [0, 2.3, -.35, .85, 2.4, 1]], c: 3 },
 };
 const G_ev = (G, e, sec) => { if (G.co?.on && e.id !== undefined) G.co.ev('t', e.id, sec); };
 export class Enemies {
@@ -250,7 +250,7 @@ export class Enemies {
     this.turn(e, Math.atan2(dx, dz), dt * .9); const p = e.parts; p.wheel.rotation.x += dt * (e.wind > 0 ? 7 : 1.6); p.arm.rotation.x = Math.sin(e.t * .7) * .09; for (let i = 0; i < 4; i++) p['leg' + i].rotation.x = Math.sin(e.t * 1.5 + i * 1.7) * .08;
     p.core.position.y = (p.core.userData.y ??= p.core.position.y) - (e.wind > 0 ? .35 : 0);
     if (e.rise < 1) { if (R() < dt * 20) G.fx.spray(t1.set(e.pos.x + (R() - .5) * 10, G.water, e.pos.z + (R() - .5) * 10), 4, 7, '#ffe6d0', .14); return; }
-    if (e.wind > 0) { e.wind -= dt; e.sh -= dt; if (e.act === 0 && e.sh <= 0 && e.wind > .3) { e.sh = rage ? .2 : .28; const o = this.world(e, [0, 4.2, 3.4], new V()), T = 1.55, lm = HALF - 1, tx = Math.max(-lm, Math.min(lm, G.p.pos.x + G.p.vel.x * .7 + (R() - .5) * 9)), tz = Math.max(-lm, Math.min(lm, G.p.pos.z + G.p.vel.z * .7 + (R() - .5) * 9)), ty = ground(tx, tz, 0), gr = 16; this.shoot(o, new V((tx - o.x) / T, (ty - o.y) / T + gr * T / 2, (tz - o.z) / T), { boom: 3, dmg: 20, g: gr, r: .42 }); G.fx.ring(tx, tz, 3, T); A.play('thrust', .45, 1.6, G.pan(e.pos), .15); } return; }
+    if (e.wind > 0) { e.wind -= dt; e.sh -= dt; if (e.act === 0 && e.sh <= 0 && e.wind > .3) { e.sh = rage ? .26 : .34; const o = this.world(e, [0, 4.2, 3.4], new V()), T = 1.55, lm = HALF - 1, tx = Math.max(-lm, Math.min(lm, G.p.pos.x + G.p.vel.x * .7 + (R() - .5) * 9)), tz = Math.max(-lm, Math.min(lm, G.p.pos.z + G.p.vel.z * .7 + (R() - .5) * 9)), ty = ground(tx, tz, 0), gr = 16; this.shoot(o, new V((tx - o.x) / T, (ty - o.y) / T + gr * T / 2, (tz - o.z) / T), { boom: 3, dmg: 17, g: gr, r: .42 }); G.fx.ring(tx, tz, 3, T); A.play('thrust', .45, 1.6, G.pan(e.pos), .15); } return; }
     if (e.cd <= 0) { e.act = e.n++ % 3; e.cd = rage ? 4.4 : 6;
       if (e.act === 0) { e.wind = 2.6; e.sh = .5; } else if (e.act === 1) { e.wind = 1.2; G.surge(e.pos); } else { e.wind = .8; for (let i = 0; i < 2 + rage; i++) G.edgeSpawn('pincer'); G.say('小滿', `牠把螯工往${G.mp.at}丟，注意腳邊！`, 3); } }
   }
