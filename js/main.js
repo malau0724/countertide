@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadPack } from './pack.js';
+import { makeApp } from './app.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -121,12 +122,12 @@ async function load() {
   SK = G.skill = makeSkill(G, { open: l => SY.open(l), P, scene, vscene, cam, $, big, TOUCH, footH, slow: () => DIFF[cfg.diff].c, power, prog: () => SY.prog, choose: k => { SY.prog.sk = k; store.set('prog', SY.prog); }, carry: () => NT.on && NT.carry, rel: () => rel || !ammo[gun], goods: far => RD.on ? RD.goods(far) : SY.items.filter(i => (i.k === 'box' || i.k === 'pow') && i.p.distanceTo(P.pos) < far).map(i => ({ p: i.p.clone().setY(i.p.y + 1), l: i.k === 'box' ? '打撈箱' : '限時補給', in: 1 })) });
   const tints = {}; CO = G.co = makeNet(G, { P, $, store, big, scene, cam, TOUCH, show, lock, unlock, cfg, guns: ARMS, CB, gun: () => ARMS.indexOf(GUNS[gun]), ads: () => ads, waveT: () => waveT, kit: () => wm, flash: () => fm, tint: c => tints[c] ||= (() => { const m = W.kitMat(tex, { glow: 1.35, rim: .5 }); m.color.set(c); return m; })(), useHeld: () => !!(K.KeyE || inp.use) && !G.ovl,
     queue: () => HD.on ? HD.queue() : NAMES.map(n => n ? queue.filter(q => q === n).length : 0).concat(queue.filter(q => q === 'dredger').length), setQueue: a => { if (HD.on) return HD.restore(a); queue = []; NAMES.forEach((n, i) => { if (n) for (let k = Math.min(60, +a[i] || 0); k > 0; k--) queue.push(n); }); queue.sort(() => R() - .5); if (a[NAMES.length]) queue.unshift('dredger'); spawnT = 1.5; },
-    ready: (md, mp) => !busy() && has(md, mp), prep, map: mapOf, mapUI, start: () => G.mp.start, begin: (run, md, mp) => { begin(run, md, mp); P.pos.x += (R() - .5) * (G.mp.id === 'deck' ? 5 : 3); }, next: ev => HD.on ? HD.next() : nextWave(ev), jump: w => { G.wave = w; }, done: () => HD.on ? HD.done() : waveDone(), offer, end, skip: () => { if (SY.prep > .1) SY.prep = .05; }, addWave, snap: () => ({ wave: G.wave, score: G.score, ups: { ...ups }, diff: cfg.diff, sys: SY.save(), map: G.mp.id }), toMenu: () => menu(), sync: (pr, wt) => { if (pr <= 0 ? SY.prep > .6 : Math.abs(SY.prep - pr) > .8) SY.prep = Math.max(.01, pr); if (Math.abs(waveT - wt) > .6) waveT = wt; } });
+    ready: (md, mp) => !busy() && has(md, mp), prep, map: mapOf, mapUI, start: () => G.mp.start, begin: (run, md, mp) => { begin(run, md, mp); P.pos.x += (R() - .5) * (G.mp.id === 'deck' ? 5 : 3); }, tale: () => TL, next: ev => HD.on ? HD.next() : TL.on ? TL.next() : nextWave(ev), jump: w => { G.wave = w; }, done: () => HD.on ? HD.done() : waveDone(), offer, end, skip: () => { if (SY.prep > .1) SY.prep = .05; }, addWave, snap: () => ({ wave: G.wave, score: G.score, ups: { ...ups }, diff: cfg.diff, sys: SY.save(), map: G.mp.id }), toMenu: () => menu(), sync: (pr, wt) => { if (pr <= 0 ? SY.prep > .6 : Math.abs(SY.prep - pr) > .8) SY.prep = Math.max(.01, pr); if (Math.abs(waveT - wt) > .6) waveT = wt; } });
   TL = makeTale(G, { P, $, big, scene, store, TOUCH, footH, sys: () => SY, ups: () => ups, show, lock, unlock, offer, cards, spawnOne, sky: (n, s, r) => NT.sky(n, s, r || .1, !r), go: r => tale(r),
-    result: o => { G.state = 'end'; unlock(); SY.pay(G.score, o.win); SY.prep = 0; A.music.level = 0; const tb = store.get('tbest', 0), nb = G.score > tb; if (nb) store.set('tbest', G.score); $('team').hidden = true; $('again').disabled = false; $('e1').textContent = o.t; $('e2').textContent = o.d; stats(nb, o.extra); $('again').textContent = o.again; $('again').onclick = () => tale(o.win ? null : store.get('trun', null)); show('end'); } });
+    result: o => { G.state = 'end'; unlock(); SY.pay(G.score, o.win); SY.prep = 0; A.music.level = 0; const cc = CO.on, tb = store.get('tbest', 0), nb = !cc && G.score > tb; if (nb) store.set('tbest', G.score); $('team').hidden = !cc; if (cc) $('team').replaceChildren(...CO.table()); $('again').disabled = cc && !CO.host; $('e1').textContent = o.t; $('e2').textContent = o.d; stats(nb, o.extra); $('again').textContent = cc && !CO.host ? '等房主決定' : o.again; $('again').onclick = () => cc ? CO.again() : tale(o.win ? null : store.get('trun', null)); show('end'); } });
   G.nums = makeNums(G, { cam, $, TOUCH, cfg });
   G.guide = makeGuide(G, { P, $, store, TOUCH, cfg, fresh: () => !best && !hbest && !nbest && !(SY.prog.xp > 0) && SY.prog.lv < 2, hits: () => stat.hits || 0, ammo: () => ammo[gun] / magOf(gun), rel: () => rel }); $('sGd').checked = G.guide.on(); $('sGd').addEventListener('change', () => G.guide.set($('sGd').checked));
-  await nap(); await warm([true, false]); await paint(); const set = !$('set').hidden; booted = true; $('more').hidden = true; menu(); if (set) show('set'); hidden();
+  await nap(); await warm([true, false]); await paint(); const set = !$('set').hidden; booted = true; $('more').hidden = true; if (!G.test) makeApp($); menu(); if (set) show('set'); hidden();
 }
 // 預熱：把每一種東西都先畫一次（含看不到的），材質與模型在載入時就備好，遊戲中第一次出現才不會停頓
 // 燈光數不同要用不同的材質版本：選單、守燈、沉港是 true，十次浪潮是 false
@@ -199,8 +200,8 @@ const DIFF = [{ n: '平潮', d: .6, h: .85, s: .9, c: .8 }, { n: '漲潮', d: 1,
 G.hpMul = t => G.wk.hp * DIFF[cfg.diff].h * (G.mode === 'horde' ? 1 + (t === 'giant' ? Math.max(0, G.wave - 5) * .07 : (G.wave - 1) * .15) : TYPE[t]?.boss ? (G.mode === 'night' ? 1.67 : TL?.on ? 1.35 : G.wave > 5 ? 2.2 + Math.max(0, G.wave - 10) * .2 : .85) * (1 - .1 * G.falls()) : 1 + (G.wave - 1) * .10 + Math.max(0, G.wave - 5) * .20) * CO.hp(t);
 // 單人的緩衝：浪潮前六波、屍潮前三波受傷較輕；在同一波（或朔夜同一站）倒下重來，每次再少一成，最多少四成。連線不套用
 const EASE = { wave: [.55, .6, .65, .7, .75, .87], horde: [.75, .85, .93] }, fallK = () => TL?.on ? 't' + TL.w : G.mode + G.mp.id + G.wave; let falls = { k: '', n: 0 };
-G.falls = () => !CO.on && falls.k === fallK() ? Math.min(4, falls.n) : 0;
-G.ease = () => CO.on ? 1 : ((!TL?.on && EASE[G.mode]?.[G.wave - 1]) || 1) * (1 - .1 * G.falls());
+G.falls = () => CO.on ? TL?.on ? CO.tries || 0 : 0 : falls.k === fallK() ? Math.min(4, falls.n) : 0;
+G.ease = () => CO.on && !TL?.on ? 1 : ((!TL?.on && EASE[G.mode]?.[G.wave - 1]) || 1) * (1 - .1 * G.falls());
 const fell = () => { if (CO.on || G.mode === 'raid' || G.mode === 'night') return; const k = fallK(); falls = { k, n: falls.k === k ? falls.n + 1 : 1 }; };
 const lend = () => { const n = G.falls(); if (n) G.later(3.4, () => G.state === 'play' && big('小滿分了護盾給您', `這次受到的傷害少${' 一二三四'[n]}成${G.bossW && G.mode === 'wave' && !TL?.on || TL?.on && TL.w === 4 ? '，頭目血量也是' : ''}`)); };
 Object.defineProperty(G, 'spdMul', { get: () => G.wk.spd * DIFF[cfg.diff].s * (1 + G.wave * .015) });

@@ -37,7 +37,7 @@ export class Enemies {
     const e = { type, T, m, pos: new V(x, y ?? -3, z), v: new V(), yaw: Math.atan2(-x, -z), hp: 0, t: R() * 2, cd: 1.5 + R() * 2, ph: R() * 9, s: T.s || 1, flash: 0, alive: true, calm: false, parts: {}, side: R() < .5 ? -1 : 1, wind: 0 };
     e.hp = e.max = T.hp * G.hpMul(type);
     if (T.boss) this.bossInit(e);
-    if (G.co?.on) { e.id = G.co.nid(); e.ep = 0; e.net = null; e.seen = 0; }
+    if (G.co?.on && !G.warming) { /* 換站時的暖機樣本不編號，不會送給隊友 */ e.id = G.co.nid(); e.ep = 0; e.net = null; e.seen = 0; }
     m.scale.setScalar(e.s); m.rotation.set(0, 0, 0); for (const g of m.userData.gh || []) g.visible = false; m.traverse(o => { if (o.userData.gh) return; if (o.isMesh) { o.userData.mat ||= o.material; o.material = o.userData.mat; o.castShadow = true; } if (o.name) e.parts[o.name] = o; });
     if (e.parts.shield) e.parts.shield.visible = true; if (T.inst) G.horde.init(e); this.list.push(e); return e;
   }
